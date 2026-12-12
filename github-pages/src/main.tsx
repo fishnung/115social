@@ -5,6 +5,7 @@ import Home from "../../app/page";
 import Courses from "../../app/courses/page";
 import Unit2 from "../../app/unit2/page";
 import Unit3 from "../../app/unit3/page";
+import Unit4 from "../../app/unit4/page";
 import Grade6Unit1 from "../../app/grade6/unit1/page";
 import Grade6Unit2 from "../../app/grade6/unit2/page";
 import Grade6Unit3 from "../../app/grade6/unit3/page";
@@ -17,6 +18,8 @@ const Page = pathname.startsWith("/grade6/unit3")
   ? Grade6Unit2
   : pathname.startsWith("/grade6/unit1")
   ? Grade6Unit1
+  : pathname === "/unit4"
+  ? Unit4
   : pathname.startsWith("/unit3")
   ? Unit3
   : pathname.startsWith("/unit2")

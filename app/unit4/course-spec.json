@@ -1,0 +1,56 @@
+{
+  "course": {
+    "title": "土地的利用與變遷",
+    "grade": 5,
+    "subject": "社會",
+    "locale": "zh-Hant-TW",
+    "unit_id": "G5U4",
+    "source_files": ["五上第四單元課本第 76 至 99 頁", "社會領綱第三學習階段"]
+  },
+  "privacy": {
+    "student_identity_fields": ["class_code", "seat_no"],
+    "certificate_name": "browser-only",
+    "storage": "同一瀏覽器接續，另由第四單元試算表集中保存"
+  },
+  "prerequisites": ["W1", "W2", "W3"],
+  "lessons": [
+    {
+      "id": 1, "title": "土地使用調查員",
+      "essential_question": "同一塊土地，為什麼以前和現在的用法不同？",
+      "curriculum": ["Ab-Ⅲ-3", "Ca-Ⅲ-2"],
+      "concepts": ["terrain", "adapt", "change"],
+      "knowledge_cards": ["profile", "pond", "forest", "tea", "city", "plain"],
+      "inquiry_tool": "因果關係導圖與案例比較",
+      "game_type": "放置詞卡、配對轉型動力",
+      "scenario": "課前校園集雨，課後茶鄉多元經營"
+    },
+    {
+      "id": 2, "title": "海岸發展規劃員",
+      "essential_question": "看見什麼海岸特徵，可以判斷這裡適合哪些活動？",
+      "curriculum": ["Bb-Ⅲ-1", "Ab-Ⅲ-3"],
+      "concepts": ["coast", "use", "海岸方位"],
+      "knowledge_cards": ["sand", "bay", "cliff", "reef"],
+      "inquiry_tool": "分類—描述—命名",
+      "game_type": "海岸圖卡、共通特徵配對與名稱選擇",
+      "scenario": "課前階地選址，課後沙洲新圖判讀"
+    },
+    {
+      "id": 3, "title": "永續土地決策員",
+      "essential_question": "當開發帶來好處也改變環境，我們怎麼選？",
+      "curriculum": ["Ca-Ⅲ-1", "Ce-Ⅲ-2", "Da-Ⅲ-1"],
+      "concepts": ["hazard", "water", "tradeoff"],
+      "knowledge_cards": ["slope", "ground", "river", "care", "houses"],
+      "inquiry_tool": "因果關係導圖與多元觀點比較",
+      "game_type": "因果詞卡、角色證據配對與方案選擇",
+      "scenario": "課前海岸減量管理，課後養殖用水"
+    }
+  ],
+  "quiz": {
+    "question_count": 8,
+    "passing_score": null,
+    "retry_allowed": true,
+    "retain_first_submission": true
+  },
+  "certificate": { "enabled": true, "format": "landscape-png", "requirements": ["課後首次檢核", "三站新情境提交"] },
+  "publishing": { "route": "/unit4", "preview_only": false, "course_portal": false }
+}
