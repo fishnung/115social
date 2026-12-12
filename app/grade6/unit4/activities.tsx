@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { DragEvent, ReactNode } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import type { Tool } from "./content";
 import type { LearningEvent } from "./records";
 import { readDraft, saveDraft } from "./records";
@@ -19,6 +19,9 @@ export function ConceptTool({ tool, recordKey, attempts, onSubmit, onHint, openC
   const [picked, setPicked] = useState("");
   const [notice, setNotice] = useState("");
   const submitInFlight = useRef(false);
+  const drag = useRef<{ word: string; x: number; y: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  const [floating, setFloating] = useState<{ word: string; x: number; y: number }>();
   const locked = last?.correct === true;
   const ready = tool.kind === "venn" ? tool.words.every(word => placement[word.id])
     : tool.slots.every(slot => Object.values(placement).includes(slot.id));
@@ -48,19 +51,49 @@ export function ConceptTool({ tool, recordKey, attempts, onSubmit, onHint, openC
     update(next);
   }
 
+  function wordControls(word: string) {
+    return {
+      onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+        if (event.button !== 0) return;
+        suppressClick.current = false;
+        drag.current = { word, x: event.clientX, y: event.clientY, moved: false };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      },
+      onPointerMove(event: PointerEvent<HTMLButtonElement>) {
+        const state = drag.current;
+        if (!state || state.word !== word || (!state.moved && Math.hypot(event.clientX - state.x, event.clientY - state.y) < 7)) return;
+        state.moved = true;
+        setFloating({ word, x: event.clientX, y: event.clientY });
+      },
+      onPointerUp(event: PointerEvent<HTMLButtonElement>) {
+        const state = drag.current;
+        drag.current = null;
+        setFloating(undefined);
+        if (!state || (!state.moved && Math.hypot(event.clientX - state.x, event.clientY - state.y) < 7)) return;
+        suppressClick.current = true;
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-civ-drop]");
+        if (target?.dataset.civTool !== tool.id) return;
+        if (target.dataset.civDrop === "bank") returnWord(word);
+        else if (target.dataset.civDrop) place(word, target.dataset.civDrop);
+      },
+      onPointerCancel() { drag.current = null; setFloating(undefined); },
+      onClick() {
+        if (suppressClick.current) { suppressClick.current = false; return; }
+        setPicked(picked === word ? "" : word);
+        setNotice("");
+      },
+    };
+  }
+
   function renderSlot(slot: Tool["slots"][number]) {
-    const acceptDrop = (event: DragEvent) => { event.preventDefault(); place(event.dataTransfer.getData("text/plain"), slot.id); };
-    return <div className="civ-slot" onDragOver={event => {
-      if (!locked) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }
-    }} onDrop={acceptDrop}>
+    return <div className="civ-slot" data-civ-tool={tool.id} data-civ-drop={slot.id}>
       <b>{slot.label}</b>
       {tool.words.filter(word => placement[word.id] === slot.id).map(word => {
         const wrong = last && !locked && checked[word.id] === slot.id && word.target !== slot.id;
         const source = word.source;
         return <div className={"civ-placed" + (wrong ? " civ-misplaced" : "")} key={word.id}>
-          {locked ? <span>{word.text}</span> : <button type="button" className="civ-move-word" draggable
-            aria-pressed={picked === word.id} onClick={() => { setPicked(picked === word.id ? "" : word.id); setNotice(""); }}
-            onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", word.id); }}>{word.text}</button>}
+          {locked ? <span>{word.text}</span> : <button type="button" className="civ-move-word"
+            aria-pressed={picked === word.id} {...wordControls(word.id)}>{word.text}</button>}
           {wrong && source && <div className="civ-tool-hint">
             <button className="u4-text-button" type="button" onClick={() => {
               onHint(word.id, 2, source);
@@ -105,16 +138,16 @@ export function ConceptTool({ tool, recordKey, attempts, onSubmit, onHint, openC
   return <section className={"civ-tool civ-tool-" + tool.kind} aria-label={tool.title}>
     <h3>{tool.title}</h3>
     {!locked && <p>點選詞卡後放入或移回，也可以拖到另一格或拖回詞庫。{tool.end && "三張用不到的詞卡可留在詞庫。"}</p>}
-    {!locked && <div className="civ-bank" role="group" aria-label="詞卡庫"
-      onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }}
-      onDrop={event => { event.preventDefault(); returnWord(event.dataTransfer.getData("text/plain")); }}>
-      {tool.words.filter(word => !placement[word.id]).map(word => <button type="button" key={word.id} draggable
-        onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", word.id); }} aria-pressed={picked === word.id}
-        onClick={() => { setPicked(word.id === picked ? "" : word.id); setNotice(""); }}>{word.text}</button>)}
+    {!locked && <div className="civ-bank" role="group" aria-label="詞卡庫" data-civ-tool={tool.id} data-civ-drop="bank">
+      {tool.words.filter(word => !placement[word.id]).map(word => <button type="button" className="civ-move-word"
+        key={word.id} aria-pressed={picked === word.id} {...wordControls(word.id)}>{word.text}</button>)}
       {Object.keys(placement).length > 0 && <button type="button" className="civ-return" disabled={!picked || !placement[picked]}
         onClick={() => returnWord(picked)}>移回詞庫</button>}
     </div>}
     {diagram}
+    {floating && <div className="civ-floating" aria-hidden="true" style={{ left: floating.x, top: floating.y }}>
+      {tool.words.find(word => word.id === floating.word)?.text}
+    </div>}
     <div className="u4-actions">
       {!locked && <button className="u4-button" type="button" disabled={!ready || Boolean(last && !changed)}
         onClick={() => {
