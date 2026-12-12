@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CardTool, ChoiceBlock, EastCoastComparison, HintCardLink, Picture, TerrainDiagram } from "./activities";
-import { challenge, concepts, names, shores, stations, warmups } from "./content";
+import { challenge, concepts, names, stations, warmups } from "./content";
 import type { Choice, Clue, Concept, Station, Tool } from "./content";
 import { flushEvents, pendingEvents, readDraft, readEvents, saveDraft, saveEvents, syncConfigured, unitStorageEvent } from "./records";
 import type { EventInput, LearningEvent, Mode } from "./records";
@@ -144,6 +144,10 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
   const station = stations.find(item => item.id === stationId)!;
   const stageCompletion = current.find(event => event.type === "stage_complete");
   const allDone = stations.every(item => done(item.id));
+  const reviewKey = studentKey + ":pre:review-open";
+  const [preReviewOpen, setPreReviewOpen] = useState(() => mode === "pre" && readDraft<boolean>(reviewKey, false));
+  const showReview = allDone && (mode === "post" || preReviewOpen || Boolean(stageCompletion));
+  const reviewTitle = useRef<HTMLHeadingElement>(null);
   const [unclear, setUnclear] = useState(stageCompletion?.result ?? "");
   const [name, setName] = useState("");
   const [certificateError, setCertificateError] = useState("");
@@ -180,7 +184,7 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
     {mode === "post" && <section className="u4-panel" aria-labelledby="u4-quiz">
       <h2 id="u4-quiz">單元概念挑戰</h2>
       {!initialPost ? <>
-        <p>先自己完成八題，送出後就能回看資料並做新情境題。</p>
+        <p>先自己完成八題，送出後就能回看資料，再做各站的理解檢核和情境題。</p>
         <IndependentChallenge studentKey={studentKey} existing={current}
           submit={(entries) => commit(entries.map(([choice, value]) => answer("challenge", choice.id, choice.concept, String(value), value === choice.answer)))} />
       </> : <>
@@ -212,18 +216,27 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
         mode={mode} studentKey={studentKey} events={current} commit={commit} answer={answer}
         requestedClue={requestedClue}
         onOpenHintCard={(clueId, conceptId) => openHintCard(station.id, clueId, conceptId)}
-        onNext={() => {
+        onNext={mode === "pre" && showReview ? undefined : () => {
           setRequestedClue(null);
           const following = stations.slice(stations.indexOf(station) + 1).find(item => !done(item.id)) ??
             stations.find(item => item.id !== station.id && !done(item.id));
           if (following) {
             setActive(following.id);
             requestAnimationFrame(() => stationTitle.current?.focus());
-          } else requestAnimationFrame(() => document.getElementById("u4-review")?.focus());
+          } else {
+            if (mode === "pre") {
+              setPreReviewOpen(true);
+              saveDraft(reviewKey, true);
+            }
+            requestAnimationFrame(() => {
+              reviewTitle.current?.focus({ preventScroll: true });
+              reviewTitle.current?.scrollIntoView({ block: "start" });
+            });
+          }
         }} />
     </>}
-    {allDone && <section className="u4-panel u4-review" aria-labelledby="u4-review">
-      <h2 id="u4-review" tabIndex={-1}>我的{mode === "pre" ? "預習回顧" : "學習回顧"}</h2>
+    {showReview && <section className="u4-panel u4-review" aria-labelledby="u4-review">
+      <h2 id="u4-review" ref={reviewTitle} tabIndex={-1}>我的{mode === "pre" ? "預習回顧" : "學習回顧"}</h2>
       {mode === "pre" && !stageCompletion && <div className="u4-actions">
         <label htmlFor="u4-unclear">我想在課堂再釐清</label>
         <select id="u4-unclear" value={unclear} onChange={(event) => setUnclear(event.target.value)}>
@@ -287,7 +300,7 @@ function IndependentChallenge({ studentKey, existing, submit }: {
 
 function StationView({ station, mode, studentKey, events, commit, answer, onNext, titleRef, requestedClue, onOpenHintCard }: WorkProps & {
   station: Station; answer: (task: string, item: string, concept: Concept, result: string, correct: boolean) => EventInput;
-  onNext: () => void; titleRef: React.RefObject<HTMLHeadingElement | null>;
+  onNext?: () => void; titleRef: React.RefObject<HTMLHeadingElement | null>;
   requestedClue: ClueRequest | null;
   onOpenHintCard: (clueId: string, conceptId: Concept) => void;
 }) {
@@ -298,14 +311,12 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
   const evidence = useRef<HTMLElement>(null);
   const evidenceTitle = useRef<HTMLHeadingElement>(null);
   const records = (id: string) => events.filter(event => event.itemId === id && event.type === "answer");
-  const attempted = (id: string) => records(id).length > 0;
   const toolPassed = (tool: Tool) => records(tool.id).at(-1)?.correct === true;
   const isCoast = station.id === "coast";
-  const allTools = station.tools.every(tool => attempted(tool.id)) &&
-    (!isCoast || names.every(choice => attempted(choice.id)));
-  const checks = station.checks.every(choice => attempted(choice.id));
-  const coastReasoningOpen = isCoast && allTools && (mode === "post" || checks);
-  const scenario = mode === "pre" ? station.pre : station.post;
+  const required = mode === "pre"
+    ? [...station.tools, ...(isCoast ? names : [])]
+    : [...station.checks, station.post];
+  const ready = required.every(item => records(item.id).length > 0);
   const finished = events.some(event => event.type === "task_complete" && event.taskId === station.id);
   const hasResource = events.some(event => event.taskId === station.id &&
     (event.type === "resource_open" || event.type === "resource_revisit"));
@@ -348,18 +359,22 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
     return <ChoiceBlock key={choice.id} question={choice} records={records(choice.id)}
       hinted={hinted(choice.id)} onHint={clue ? () => hint(choice.id, choice.concept, clue) : undefined}
       hintLink={clue ? hintLink(clue, choice.concept) : undefined}
-      onAnswer={value => answerChoice(choice, value)}>
+      onAnswer={value => submitAnswer(choice.id, choice.concept, String(value), value === choice.answer)}>
       {supplement}
     </ChoiceBlock>;
   }
-  function answerChoice(choice: Choice, value: number) {
-    const inputs = [answer(station.id, choice.id, choice.concept, String(value), value === choice.answer)];
-    if (choice.id === scenario.id && !finished) {
-      inputs.push({ type: "task_complete", taskId: station.id, conceptId: choice.concept });
-      if (mode === "post" && stations.every(item => item.id === station.id ||
-        events.some(event => event.type === "task_complete" && event.taskId === item.id))) {
-        inputs.push({ type: "stage_complete", taskId: "unit" });
-      }
+  function completionEvents(conceptId: Concept): EventInput[] {
+    const inputs: EventInput[] = [{ type: "task_complete", taskId: station.id, conceptId }];
+    if (mode === "post" && stations.every(item => item.id === station.id ||
+      events.some(event => event.type === "task_complete" && event.taskId === item.id))) {
+      inputs.push({ type: "stage_complete", taskId: "unit" });
+    }
+    return inputs;
+  }
+  function submitAnswer(itemId: string, conceptId: Concept, result: string, correct: boolean) {
+    const inputs = [answer(station.id, itemId, conceptId, result, correct)];
+    if (!finished && required.every(item => item.id === itemId || records(item.id).length > 0)) {
+      inputs.push(...completionEvents(conceptId));
     }
     commit(inputs);
     setHighlight("");
@@ -388,44 +403,38 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
       </div>
       {clue.art && (["sand", "bay", "cliff", "reef"].includes(clue.art)
         ? <Picture art={clue.art} alt={clue.title + "教學示意"} /> : <TerrainDiagram kind={clue.art} />)}
-      {coastReasoningOpen && clue.id === "cliff" && <EastCoastComparison />}
+      {mode === "post" && clue.id === "cliff" && <EastCoastComparison />}
     </article>}
-    {mode === "post" || hasResource ? <>
+    {mode === "pre" && (hasResource ? <>
       <h3>整理概念</h3>
-      <p className="u4-note">{mode === "post" ? "需要時可重做工具，或直接進入新情境。" : "先試著整理，再到下方檢查理解。"}</p>
+      <p className="u4-note">完成工具操作就能繼續。需要時可以看提示再修正。</p>
       {station.tools.map(tool => <CardTool key={tool.id} tool={tool} recordKey={studentKey + mode + tool.id}
-        records={records(tool.id)} allowRepeat={mode === "post"}
+        records={records(tool.id)}
         hintTarget={events.filter(event => event.type === "hint" && event.itemId === tool.id).at(-1)?.result}
         hintLink={target => hintLink(target, tool.concept)}
         onHint={target => hint(tool.id, tool.concept, target)}
-        onCheck={(placement, correct) => {
-          commit([answer(station.id, tool.id, tool.concept, JSON.stringify(placement), correct)]);
-          setHighlight("");
-        }} />)}
+        onCheck={(placement, correct) => submitAnswer(tool.id, tool.concept, JSON.stringify(placement), correct)} />)}
       {isCoast && toolPassed(station.tools[0]) && <div className="u4-subsection">
         <h4>根據共同特徵為四組命名</h4>
         <div className="u4-choice-grid">{names.map(choice => renderChoice(choice))}</div>
       </div>}
-    </> : <p className="u4-note">先開啟至少一張線索卡，就能開始操作。</p>}
-    {mode === "pre" && allTools && <div className="u4-subsection">
-      <h3>檢查理解</h3>
+    </> : <p className="u4-note">先開啟至少一張線索卡，就能開始操作。</p>)}
+    {mode === "post" && <section className="u4-subsection" aria-labelledby="u4-check-title">
+      <h3 id="u4-check-title">檢查理解</h3>
       <p className="u4-note">先試著作答。需要時可以展開提示，再送出修正。</p>
       <div className="u4-choice-grid">{station.checks.map(choice => renderChoice(choice))}</div>
-    </div>}
-    {coastReasoningOpen && <section className="u4-subsection" aria-label="看圖推論：地形如何影響利用">
-      <h3>看圖推論：地形如何影響利用？</h3>
-      <ul className="u4-coast-uses">
-        {shores.map(shore => <li key={shore.id}><b>{shore.title}</b><br />{shore.use}</li>)}
-      </ul>
-      {renderChoice(station.pre, <EastCoastComparison />)}
     </section>}
-    {(mode === "post" || (!isCoast && allTools && checks)) && <div className="u4-subsection">
-      <h3>{mode === "post" ? "新情境應用" : "情境應用"}</h3>
-      {renderChoice(scenario, scenario.id === "CA" ?
+    {mode === "post" && <section className="u4-subsection" aria-labelledby="u4-scenario-title">
+      <h3 id="u4-scenario-title">新情境應用</h3>
+      {isCoast && renderChoice(station.pre, <EastCoastComparison />)}
+      {renderChoice(station.post, isCoast ?
         <Picture art="coast-scenario" alt="新海岸情境示意。長條沙洲內側是平靜淺水區，外側有明顯浪花。" /> : undefined)}
-    </div>}
-    {finished && <div className="u4-actions"><b>這一站已完成</b>
-      <button type="button" className="u4-button" onClick={onNext}>繼續學習</button>
+    </section>}
+    {(finished || ready) && <div className="u4-actions"><b>這一站已完成</b>
+      {onNext && <button type="button" className="u4-button" onClick={() => {
+        if (!finished) commit(completionEvents(required.at(-1)!.concept));
+        onNext();
+      }}>繼續學習</button>}
     </div>}
   </section>;
 }
@@ -433,8 +442,7 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
 function Review({ mode, current, events, completion }: {
   mode: Mode; current: LearningEvent[]; events: LearningEvent[]; completion?: LearningEvent;
 }) {
-  const target = mode === "pre" ? preChecks : challenge;
-  const latest = target.map(choice => ({ choice, record: current.filter(event =>
+  const latest = challenge.map(choice => ({ choice, record: current.filter(event =>
     event.type === "answer" && event.itemId === choice.id).at(-1) }));
   const passed = latest.filter(item => item.record?.correct).map(item => concepts[item.choice.concept]);
   const needs = latest.filter(item => item.record && !item.record.correct).map(item => concepts[item.choice.concept]);
@@ -448,21 +456,21 @@ function Review({ mode, current, events, completion }: {
     current.some(event => event.type === "answer" && event.itemId === tool.id)).map(tool => tool.title);
   const hints = current.filter(event => event.type === "hint");
   const scenarios = stations.map(station => ({ station, record: current.filter(event =>
-    event.type === "answer" && event.itemId === (mode === "pre" ? station.pre.id : station.post.id)).at(-1) }));
+    event.type === "answer" && event.itemId === station.post.id).at(-1) }));
   return <>
     <p>已完成 {stations.filter(station => current.some(event => event.type === "task_complete" && event.taskId === station.id)).length} 站探索。</p>
-    <p>操作過的探究工具：{tools.length ? [...new Set(tools)].join("、") : "尚未使用"}。提示使用 {hints.length} 次。</p>
+    {mode === "pre" && tools.length > 0 && <p>操作過的探究工具：{[...new Set(tools)].join("、")}。</p>}
+    <p>提示使用 {hints.length} 次。</p>
     {mode === "pre" && completion && <p>我想在課堂再釐清：{completion.conceptId ? concepts[completion.conceptId] : "目前沒有特別想追問的概念"}。帶著你的觀察和問題去上課吧！</p>}
-    <div className="u4-review-grid">
-      <div><h3>檢核通過的概念</h3><p>{passed.length ? passed.join("、") : "完成修正後，這裡會更新。"}</p></div>
-      <div><h3>還需要加強的概念</h3><p>{needs.length ? needs.join("、") : "目前作答的概念題皆已通過。"}</p></div>
-    </div>
     {mode === "post" && <>
-      <details className="u4-comparison"><summary>比較課前與課後首次作答</summary>
-        {changes.length ? <ul>{changes.map(item => <li key={item.label}>{item.label} · {item.result}</li>)}</ul> :
-          <p>這個瀏覽器目前只有課後作答資料。</p>}
+      <div className="u4-review-grid">
+        <div><h3>檢核通過的概念</h3><p>{passed.length ? passed.join("、") : "完成修正後，這裡會更新。"}</p></div>
+        <div><h3>還需要加強的概念</h3><p>{needs.length ? needs.join("、") : "目前作答的概念題皆已通過。"}</p></div>
+      </div>
+      {changes.length > 0 && <details className="u4-comparison"><summary>比較課前與課後首次作答</summary>
+        <ul>{changes.map(item => <li key={item.label}>{item.label} · {item.result}</li>)}</ul>
         <small>課前題在看過線索後作答，課後題是在回看資料前獨立作答。</small>
-      </details>
+      </details>}
       <p>新情境中還可以練習：{scenarios.some(item => item.record && !item.record.correct)
         ? scenarios.filter(item => item.record && !item.record.correct).map(item => item.station.title).join("、")
         : "三站的新情境題目前皆已通過。"}</p>

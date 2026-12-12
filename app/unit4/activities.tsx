@@ -102,18 +102,17 @@ export function TerrainDiagram({ kind }: { kind: string }) {
   </div>;
 }
 
-export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHint, onCheck, allowRepeat }: {
+export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHint, onCheck }: {
   tool: Tool; recordKey: string; records: LearningEvent[]; hintTarget?: string;
   hintLink: (clueId: string) => ReactNode;
-  allowRepeat?: boolean;
   onHint: (clueId: string) => void; onCheck: (placements: Record<string, string>, correct: boolean) => void;
 }) {
-  const [draft, setDraft] = useState(() => readDraft(recordKey, { placements: {} as Record<string, string>, base: "" }));
+  const [draft, setDraft] = useState(() => readDraft(recordKey, { placements: {} as Record<string, string> }));
   const placements = draft.placements;
   const [selected, setSelected] = useState("");
   const [placementNote, setPlacementNote] = useState("");
   const last = records.at(-1);
-  const locked = Boolean(last?.correct && (!allowRepeat || draft.base !== last.id));
+  const locked = Boolean(last?.correct);
   const checked: Record<string, string> = last ? JSON.parse(last.result ?? "{}") : {};
   const previous = records.at(-2);
   const prior: Record<string, string> = tool.kind === "group" && previous ? JSON.parse(previous.result ?? "{}") : {};
@@ -123,8 +122,8 @@ export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHin
   const ready = tool.slots.every((slot) => Object.values(placements).filter(value => value === slot.id).length === slot.count);
   const changed = tool.cards.some(card => placements[card.id] !== checked[card.id]);
 
-  function update(next: Record<string, string>, base = draft.base) {
-    const value = { placements: next, base };
+  function update(next: Record<string, string>) {
+    const value = { placements: next };
     setDraft(value);
     saveDraft(recordKey, value);
   }
@@ -204,7 +203,6 @@ export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHin
       </button>}
       {reviewed && <button type="button" className="u4-button u4-tool-quiet" disabled={!Object.keys(placements).length}
         onClick={() => { update({}); setSelected(""); setPlacementNote(""); }}>清空配置重做</button>}
-      {locked && last && allowRepeat && <button type="button" className="u4-button u4-tool-quiet" onClick={() => update({}, last.id)}>再做一次</button>}
       {tool.kind !== "group" && reviewed && wrongCard && <button type="button" className="u4-button u4-tool-quiet" onClick={() => onHint(wrongCard.clue)}>找提示線索</button>}
     </div>
     {last && (locked || reviewed) && <p role="status" className="u4-tool-feedback">

@@ -120,8 +120,8 @@
 .u4 .u4-tool-quiet { color: white; background: #285e58; border-color: #c3dfd5; }
 .u4 .u4-tool-feedback { margin: 10px 0 0; color: #fff0c6; }
 .u4-subsection { margin-block: 22px; }
-.u4-coast-uses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr)); gap: 10px; list-style: none; padding: 0; }
-.u4-coast-uses li { border: 1px solid var(--u4-border); border-radius: 10px; background: #f2faf5; padding: 10px 12px; }
+.u4-subsection > .u4-choice + .u4-choice { margin-top: 14px; }
+#u4-review { scroll-margin-top: 18px; }
 .u4-coast-comparison { margin: 4px 0 14px; max-width: 760px; }
 .u4-coast-profiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .u4-coast-profiles > div { padding: 6px; border: 1px solid var(--u4-border); border-radius: 9px; background: #ecf6f5; }

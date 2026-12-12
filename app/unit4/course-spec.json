@@ -13,6 +13,10 @@
     "storage": "同一瀏覽器接續，另由第四單元試算表集中保存"
   },
   "prerequisites": ["W1", "W2", "W3"],
+  "learning_flow": {
+    "pre": ["先備知識小檢測", "閱讀資訊卡", "整理概念", "我的預習回顧"],
+    "post": ["單元概念挑戰", "回看資訊卡", "檢查理解", "新情境應用", "我的學習回顧"]
+  },
   "lessons": [
     {
       "id": 1, "title": "土地使用調查員",
@@ -22,7 +26,7 @@
       "knowledge_cards": ["profile", "pond", "forest", "tea", "city", "plain"],
       "inquiry_tool": "因果關係導圖與案例比較",
       "game_type": "放置詞卡、配對轉型動力",
-      "scenario": "課前校園集雨，課後茶鄉多元經營"
+      "scenario": "課後茶鄉多元經營"
     },
     {
       "id": 2, "title": "海岸發展規劃員",
@@ -32,7 +36,7 @@
       "knowledge_cards": ["sand", "bay", "cliff", "reef"],
       "inquiry_tool": "分類—描述—命名",
       "game_type": "海岸圖卡、共通特徵配對與名稱選擇",
-      "scenario": "課前階地選址，課後沙洲新圖判讀"
+      "scenario": "課後比較陡壁與海岸階地、判讀沙洲圖"
     },
     {
       "id": 3, "title": "永續土地決策員",
@@ -42,7 +46,7 @@
       "knowledge_cards": ["slope", "ground", "river", "care", "houses"],
       "inquiry_tool": "因果關係導圖與多元觀點比較",
       "game_type": "因果詞卡、角色證據配對與方案選擇",
-      "scenario": "課前海岸減量管理，課後養殖用水"
+      "scenario": "課後養殖用水"
     }
   ],
   "quiz": {
