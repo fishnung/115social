@@ -31,6 +31,8 @@ jobs:
       - name: 安裝套件
         run: pnpm install --frozen-lockfile
       - name: 建立 GitHub Pages 網站
+        env:
+          NEXT_PUBLIC_G6U4_SHEETS_ENDPOINT: https://script.google.com/macros/s/AKfycbxuS5Gj4cOgxOSJ8ID2Q7D_caNvb4zDlgbVZP1QIsnLPY4xiEQ0LchxEP98tSJtOTjl/exec
         run: pnpm run build:pages
       - name: 上傳網站檔案
         uses: actions/upload-pages-artifact@v3

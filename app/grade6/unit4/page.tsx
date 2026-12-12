@@ -124,7 +124,8 @@ export default function Grade6Unit4() {
       </> : <div className="u4-identity">
         <b>六年一班 · {studentKey.slice(-2)} 號</b><span>{mode && modeName[mode]}</span>
         <span role="status">{!syncConfigured ? "進度保存在這個瀏覽器" : !online ? "離線，紀錄已留在本機" :
-          syncError ? "等待試算表確認，稍後重試" : pending ? `等候同步 ${pending} 筆` : "試算表同步完成"}</span>
+          syncError ? "等待試算表確認，稍後重試" : pending ? `等候同步 ${pending} 筆` :
+          events.length ? "試算表同步完成" : "尚無學習紀錄可同步"}</span>
         <button type="button" className="u4-button u4-secondary" onClick={() => {
           setStudentKey(""); setMode(null); setSeat(""); setError("");
           requestAnimationFrame(() => entry.current?.scrollIntoView({ block: "start" }));
