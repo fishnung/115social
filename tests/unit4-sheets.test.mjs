@@ -5,6 +5,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
 import { challenge, concepts, names, stations, warmups } from "../app/unit4/content.ts";
+import { checkCount, learningResults, passingScore } from "../app/unit4/results.ts";
 import * as grade6 from "../app/grade6/unit4/content.ts";
 import { createRound, getRoundResults } from "../app/grade6/unit4/assessment.ts";
 
@@ -20,6 +21,7 @@ test("課程規格和實際題庫一致，課前與課後涵蓋相同的八個�
   assert.deepEqual(challenge.map(({ concept }) => concept).sort(), keys);
   assert.equal(challenge.length, spec.quiz.question_count);
   assert.equal(spec.quiz.passing_score, null);
+  assert.equal(spec.post_assessment.passing_score, passingScore);
   assert.equal(spec.certificate.format, "landscape-png");
   for (const [index, station] of stations.entries()) {
     assert.equal(spec.lessons[index].title, station.title);
@@ -33,6 +35,31 @@ test("課程規格和實際題庫一致，課前與課後涵蓋相同的八個�
   const choices = [...warmups, ...challenge, ...names, ...stations.flatMap(station => [...station.checks, station.pre, station.post])];
   assert.equal(new Set(choices.map(({ id }) => id)).size, choices.length);
   assert.ok(choices.every(({ options, answer }) => options[answer] && new Set(options).size === options.length));
+});
+
+test("五年級課後 16 題等值計分，修正後可跨越證書門檻，情境題不計分", () => {
+  const checks = stations.flatMap(station => station.checks);
+  assert.equal(challenge.length + checkCount, 16);
+  const answer = (itemId, correct, stage = "post") => ({ itemId, correct, stage, type: "answer" });
+  const items = [...challenge, ...checks];
+  const answers = items.map((item, index) => answer(item.id, index < 12));
+  const other = stations.flatMap(station => [answer(station.post.id, true), answer(station.pre.id, true)]);
+  const below = learningResults([...answers, ...other, answer(items[12].id, true, "pre")], "post");
+  assert.equal(below.score, 75);
+  assert.equal(below.passed, false);
+  const passed = learningResults([...answers, ...other, answer(items[12].id, true)], "post");
+  assert.equal(passed.score, 81.25);
+  assert.equal(passed.passed, true);
+  assert.deepEqual(passed.stations.map(station => [station.correct, station.total]), [[6, 6], [4, 4], [3, 6]]);
+  assert.equal(learningResults(items.map(item => answer(item.id, true)), "post").score, 100);
+});
+
+test("五年級課前雷達圖使用三站整理結果，保留可修正的海岸命名", () => {
+  const answers = [...stations.flatMap(station => station.tools), ...names].map(({ id }) =>
+    ({ itemId: id, correct: id !== names[0].id, stage: "pre", type: "answer" }));
+  assert.deepEqual(learningResults(answers, "pre").stations.map(station => [station.correct, station.total]), [[2, 2], [4, 5], [2, 2]]);
+  const correction = { ...answers.find(item => item.itemId === names[0].id), correct: true };
+  assert.equal(learningResults([...answers, correction], "pre").stations[1].correct, 5);
 });
 
 function scriptMock(script = code) {

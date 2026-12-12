@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import { CardTool, ChoiceBlock, EastCoastComparison, HintCardLink, Picture, TerrainDiagram } from "./activities";
 import { challenge, concepts, names, stations, warmups } from "./content";
 import type { Choice, Clue, Concept, Station, Tool } from "./content";
 import { flushEvents, pendingEvents, readDraft, readEvents, saveDraft, saveEvents, syncConfigured, unitStorageEvent } from "./records";
 import type { EventInput, LearningEvent, Mode } from "./records";
+import { checkCount, formatScore, learningResults, passingScore } from "./results";
 import "./unit4.css";
 
 const modeName = { pre: "課前自主學習", post: "課後自主挑戰" };
@@ -14,6 +15,7 @@ const conceptEntries = Object.entries(concepts) as [Concept, string][];
 const preChecks = stations.flatMap((station) => station.checks);
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const landscape = `url(${basePath}/unit4/hero.jpg)`;
+const LearningReport = lazy(() => import("./report"));
 
 type WorkProps = {
   studentKey: string; mode: Mode; events: LearningEvent[];
@@ -30,10 +32,11 @@ function learningProgress(events: LearningEvent[], mode: Mode | null) {
   const checkpoint = mode === "post" ? challenge : warmups;
   const checkpointProgress = checkpoint.filter(item => answered.has(item.id)).length / checkpoint.length;
   const checkpointDone = checkpointProgress === 1;
-  const certificateReady = mode === "post" && checkpointDone && stationCount === stations.length && Boolean(stageCompletion);
+  const results = learningResults(current, mode ?? "pre");
+  const certificateReady = mode === "post" && checkpointDone && stationCount === stations.length && Boolean(stageCompletion) && results.passed;
   const steps = 1 + stations.length + Number(mode === "pre");
   const finished = checkpointProgress + stationCount + Number(mode === "pre" && Boolean(stageCompletion));
-  return { current, completed, stageCompletion, checkpointDone, certificateReady, percentage: Math.floor(100 * finished / steps) };
+  return { current, completed, stageCompletion, checkpointDone, certificateReady, results, percentage: Math.floor(100 * finished / steps) };
 }
 
 export default function Unit4() {
@@ -137,7 +140,7 @@ export default function Unit4() {
             <b>{modeName.pre}</b><span>先喚起舊知識，再完成三站探索與預習回顧。</span>
           </button>
           <button type="button" className="u4-mode" aria-pressed={mode === "post"} onClick={() => setMode("post")}>
-            <b>{modeName.post}</b><span>先獨立檢核，再回看線索、完成新情境和證書。</span>
+            <b>{modeName.post}</b><span>完成概念挑戰、三站檢核與新情境，達 {passingScore} 分可領證書。</span>
           </button>
         </div>
         {mode && <form className="u4-seat" onSubmit={enter}>
@@ -168,7 +171,7 @@ export default function Unit4() {
 }
 
 function LearningFlow({ mode, studentKey, events, commit, progress }: WorkProps & { progress: ReturnType<typeof learningProgress> }) {
-  const { current, completed, stageCompletion, checkpointDone, certificateReady } = progress;
+  const { current, completed, stageCompletion, checkpointDone, certificateReady, results } = progress;
   const records = (id: string) => current.filter(event => event.itemId === id && event.type === "answer");
   const done = (id: string) => completed.has(id);
   const next = stations.find(station => !done(station.id))?.id;
@@ -182,11 +185,10 @@ function LearningFlow({ mode, studentKey, events, commit, progress }: WorkProps 
   const allDone = stations.every(item => done(item.id));
   const reviewKey = studentKey + ":pre:review-open";
   const [preReviewOpen, setPreReviewOpen] = useState(() => mode === "pre" && readDraft<boolean>(reviewKey, false));
-  const showReview = allDone && (mode === "post" || preReviewOpen || Boolean(stageCompletion));
+  const showReview = checkpointDone && allDone && (mode === "post" || preReviewOpen || Boolean(stageCompletion));
+  const reportCompletion = mode === "pre" ? current.filter(event => event.type === "task_complete").at(-1) : stageCompletion;
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const [unclear, setUnclear] = useState(stageCompletion?.result ?? "");
-  const [name, setName] = useState("");
-  const [certificateError, setCertificateError] = useState("");
   const stationTitle = useRef<HTMLHeadingElement>(null);
 
   function goToStation(id: Station["id"]) {
@@ -250,6 +252,7 @@ function LearningFlow({ mode, studentKey, events, commit, progress }: WorkProps 
     </section>}
     {mode === "post" && <section className="u4-panel" id="u4-checkpoint" aria-labelledby="u4-quiz" tabIndex={-1}>
       <h2 id="u4-quiz">單元概念挑戰</h2>
+      <p className="u4-note">8 題概念挑戰加上三站共 {checkCount} 題「檢查理解」，每題等值，合計 100 分。分數依各題最近一次作答計算。</p>
       {!checkpointDone ? <>
         <p>先自己完成八題，送出後就能回看資料，再做各站的理解檢核和情境題。</p>
         <IndependentChallenge studentKey={studentKey} existing={current}
@@ -297,35 +300,32 @@ function LearningFlow({ mode, studentKey, events, commit, progress }: WorkProps 
     {showReview && <section className="u4-panel u4-review" aria-labelledby="u4-review">
       <h2 id="u4-review" ref={reviewTitle} tabIndex={-1}>我的{mode === "pre" ? "預習回顧" : "學習回顧"}</h2>
       {mode === "pre" && !stageCompletion && <div className="u4-actions">
-        <label htmlFor="u4-unclear">我想在課堂再釐清</label>
+        <label htmlFor="u4-unclear">我想在課堂再釐清（可略過）</label>
         <select id="u4-unclear" value={unclear} onChange={(event) => setUnclear(event.target.value)}>
           <option value="">請選一項</option>
           {conceptEntries.map(([id, text]) => <option value={id} key={id}>{text}</option>)}
           <option value="none">目前沒有特別想追問的概念</option>
         </select>
-        <button type="button" className="u4-button" disabled={!unclear}
+        <button type="button" className="u4-button u4-secondary" disabled={!unclear}
           onClick={() => commit([{ type: "stage_complete", taskId: "unit", result: unclear,
-            conceptId: unclear !== "none" ? unclear as Concept : undefined }])}>完成課前探索</button>
+            conceptId: unclear !== "none" ? unclear as Concept : undefined }])}>保存回顧選項</button>
       </div>}
-      {(mode === "post" || stageCompletion) && <Review mode={mode} current={current} events={events} completion={stageCompletion} />}
-      {certificateReady && stageCompletion && <section className="u4-certificate" id="u4-finish" aria-labelledby="u4-finish-title" tabIndex={-1}>
-        <div className="u4-certificate-art" aria-hidden="true" />
-        <p className="u4-kicker">115 社會自主學習網</p>
-        <h3 id="u4-finish-title">第四單元學習證書</h3>
-        <p>你已完成〈土地的利用與變遷〉的概念挑戰與三個新情境。</p>
-        <label htmlFor="u4-certificate-name">證書姓名</label>
-        <input id="u4-certificate-name" value={name} maxLength={20} autoComplete="off" onChange={event => setName(event.target.value)} />
-        <button type="button" className="u4-button u4-gold" disabled={!name.trim()} onClick={() => {
-          setCertificateError("");
-          downloadCertificate(name.trim(), stageCompletion).catch(() => setCertificateError("圖片暫時無法產生，請再試一次。"));
-        }}>下載 PNG 圖片證書</button>
-        <small>姓名只用來產生圖片。</small>
-        {certificateError && <p role="alert">{certificateError}</p>}
-      </section>}
+      {mode === "post" && <div className="u4-score" role="status">
+        <strong>課後總分 {formatScore(results.score)}／100 分</strong>
+        <p>概念挑戰答對 {results.challengeCorrect}／{challenge.length} 題 · 檢查理解答對 {results.checksCorrect}／{checkCount} 題</p>
+        <p>{results.passed ? `已達 ${passingScore} 分門檻。` : `達 ${passingScore} 分可領證書。回到概念挑戰或各站，修正後分數會更新。`}</p>
+      </div>}
+      <Review mode={mode} current={current} events={events} completion={stageCompletion} />
+      {(mode === "pre" || certificateReady) && reportCompletion && <div id="u4-finish" tabIndex={-1}>
+        <Suspense fallback={<p role="status">正在載入學習成果報告</p>}>
+          <LearningReport mode={mode} results={results} completion={reportCompletion}
+            beforeGenerate={mode === "pre" && !stageCompletion ? () => commit([{ type: "stage_complete", taskId: "unit", result: unclear || "none",
+              conceptId: unclear && unclear !== "none" ? unclear as Concept : undefined }]) : undefined} />
+        </Suspense>
+      </div>}
     </section>}
   </>;
 }
-
 function IndependentChallenge({ studentKey, existing, submit }: {
   studentKey: string; existing: LearningEvent[]; submit: (answers: [Choice, number][]) => void;
 }) {
@@ -484,7 +484,7 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
     </> : <p className="u4-note">先開啟至少一張線索卡，就能開始操作。</p>)}
     {mode === "post" && <section className="u4-subsection" aria-labelledby="u4-check-title">
       <h3 id="u4-check-title">檢查理解</h3>
-      <p className="u4-note">先試著作答。需要時可以展開提示，再送出修正。</p>
+      <p className="u4-note">這裡的題目計入課後總分。需要時可以展開提示，再送出修正。</p>
       <div className="u4-choice-grid">{station.checks.map(choice => renderChoice(choice))}</div>
     </section>}
     {mode === "post" && <section className="u4-subsection" aria-labelledby="u4-scenario-title">
@@ -542,41 +542,4 @@ function Review({ mode, current, events, completion }: {
         : "三站的新情境題目前皆已通過。"}</p>
     </>}
   </>;
-}
-
-async function downloadCertificate(name: string, completion: LearningEvent) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1600;
-  canvas.height = 1100;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Canvas is unavailable");
-  context.fillStyle = "#fffaf0";
-  context.fillRect(0, 0, 1600, 1100);
-  context.strokeStyle = "#115b51";
-  context.lineWidth = 28;
-  context.strokeRect(35, 35, 1530, 1030);
-  context.strokeStyle = "#d9a844";
-  context.lineWidth = 5;
-  context.strokeRect(70, 70, 1460, 960);
-  context.textAlign = "center";
-  const line = (text: string, y: number, size: number, color: string, weight = 600) => {
-    context.fillStyle = color;
-    context.font = `${weight} ${size}px sans-serif`;
-    context.fillText(text, 800, y, 1320);
-  };
-  line("115 社會自主學習網・五年級", 188, 40, "#115b51");
-  line("第四單元學習證書", 320, 82, "#083344", 900);
-  line(name, 510, 78, "#083344", 900);
-  line("完成〈土地的利用與變遷〉自主挑戰", 655, 44, "#115b51");
-  line("用證據解釋土地利用，並比較不同做法的影響", 742, 36, "#314849");
-  line("完成日期 " + new Intl.DateTimeFormat("zh-TW", { dateStyle: "long", timeZone: "Asia/Taipei" }).format(new Date(completion.at)), 859, 32, "#314849");
-  line("證書編號 G5U4-" + completion.id.slice(0, 12).toUpperCase(), 922, 26, "#314849");
-  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((image) =>
-    image ? resolve(image) : reject(new Error("PNG generation failed")), "image/png"));
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "五年級第四單元學習證書.png";
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
