@@ -18,7 +18,6 @@ export function ConceptTool({ tool, recordKey, attempts, onSubmit, onHint, openC
   const [placement, setPlacement] = useState<Placement>(() => readDraft(recordKey, checked));
   const [picked, setPicked] = useState("");
   const [notice, setNotice] = useState("");
-  const [hints, setHints] = useState<Record<string, number>>({});
   const submitInFlight = useRef(false);
   const locked = last?.correct === true;
   const ready = tool.kind === "venn" ? tool.words.every(word => placement[word.id])
@@ -42,36 +41,33 @@ export function ConceptTool({ tool, recordKey, attempts, onSubmit, onHint, openC
     update({ ...placement, [wordId]: slotId });
   }
 
-  function setNextHint(wordId: string, source: string) {
-    const level = Math.min((hints[wordId] ?? 0) + 1, 3);
-    setHints({ ...hints, [wordId]: level });
-    onHint(wordId, level, source);
+  function returnWord(wordId: string) {
+    if (locked || !placement[wordId]) return;
+    const next = { ...placement };
+    delete next[wordId];
+    update(next);
   }
 
   function renderSlot(slot: Tool["slots"][number]) {
     const acceptDrop = (event: DragEvent) => { event.preventDefault(); place(event.dataTransfer.getData("text/plain"), slot.id); };
-    return <div className="civ-slot" onDragOver={event => { if (!locked) event.preventDefault(); }} onDrop={acceptDrop}>
+    return <div className="civ-slot" onDragOver={event => {
+      if (!locked) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }
+    }} onDrop={acceptDrop}>
       <b>{slot.label}</b>
       {tool.words.filter(word => placement[word.id] === slot.id).map(word => {
         const wrong = last && !locked && checked[word.id] === slot.id && word.target !== slot.id;
-        const level = hints[word.id] ?? 0;
         const source = word.source;
         return <div className={"civ-placed" + (wrong ? " civ-misplaced" : "")} key={word.id}>
-          <span>{word.text}</span>
+          {locked ? <span>{word.text}</span> : <button type="button" className="civ-move-word" draggable
+            aria-pressed={picked === word.id} onClick={() => { setPicked(picked === word.id ? "" : word.id); setNotice(""); }}
+            onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", word.id); }}>{word.text}</button>}
           {wrong && source && <div className="civ-tool-hint">
-            <b>這張卡再想一想</b>
-            {level >= 1 && <p>{tool.kind === "venn" ? "比較這項線索適用於哪一側，或是否屬於共同點。" : "先讀這一格的意思和箭頭方向，再檢查詞卡能否接得上。"}</p>}
-            {level >= 2 && <button type="button" onClick={() => openCard(source)}>回看「{cardTitle(source)}」</button>}
-            {level >= 3 && word.hint && <p>{word.hint}</p>}
-            {level < 3 && <button type="button" onClick={() => setNextHint(word.id, source)}>
-              {["看思考提示", "找相關資料卡", "看更明確的線索"][level]}
-            </button>}
+            <button className="u4-text-button" type="button" onClick={() => {
+              onHint(word.id, 2, source);
+              openCard(source);
+            }}>{cardTitle(source)}</button>
           </div>}
-          {!locked && <button type="button" aria-label={`移回「${word.text}」`} onClick={() => {
-            const next = { ...placement };
-            delete next[word.id];
-            update(next);
-          }}>移回</button>}
+          {!locked && <button type="button" aria-label={`移回「${word.text}」`} onClick={() => returnWord(word.id)}>移回</button>}
         </div>;
       })}
       {!locked && <button type="button" className="civ-drop" disabled={!picked} aria-label={"放入" + slot.label}
@@ -87,12 +83,14 @@ export function ConceptTool({ tool, recordKey, attempts, onSubmit, onHint, openC
     </div>;
   } else if (tool.kind === "government") {
     diagram = <div className="civ-government">
-      {tool.slots.map((slot, index) => <div className="civ-government-link" key={slot.id}>
+      <div className="civ-gov-topic">行人安全問題</div>
+      <div className="civ-gov-row">{tool.slots.slice(0, 2).map(slot => <div key={slot.id}>{renderSlot(slot)}</div>)}</div>
+      <p className="civ-cooperate"><span aria-hidden="true">↔</span> 中央與地方分工合作、協調推動</p>
+      <div className="civ-gov-row">{tool.slots.slice(2).map(slot => <div key={slot.id}>
         {renderSlot(slot)}
-        <span className="civ-arrow" aria-label="關聯對象">→</span>
-        <div className="civ-destination">{slot.relation}{index === 2 && <small>立法院對中央施政；市議會對地方施政</small>}</div>
-      </div>)}
-      <p className="civ-cooperate"><b>中央與地方行政機關</b><span aria-hidden="true">↔</span> 分工合作</p>
+        {slot.id === "legislature" && <small>立法院監督中央施政；地方議會監督地方施政。</small>}
+      </div>)}</div>
+      <div className="civ-destination"><b>另外一項職能｜司法審判</b><small>遇到須由法院審理的具體案件，法院依法審判。道路改善則由權責行政機關執行。</small></div>
     </div>;
   } else {
     diagram = <div className="civ-flow">
@@ -106,11 +104,15 @@ export function ConceptTool({ tool, recordKey, attempts, onSubmit, onHint, openC
 
   return <section className={"civ-tool civ-tool-" + tool.kind} aria-label={tool.title}>
     <h3>{tool.title}</h3>
-    <p>選一張詞卡，再選位置。也可以拖曳。{tool.end && "三張用不到的詞卡可留在詞庫。"}</p>
-    {!locked && <div className="civ-bank" role="group" aria-label="詞卡庫">
+    {!locked && <p>點選詞卡後放入或移回，也可以拖到另一格或拖回詞庫。{tool.end && "三張用不到的詞卡可留在詞庫。"}</p>}
+    {!locked && <div className="civ-bank" role="group" aria-label="詞卡庫"
+      onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }}
+      onDrop={event => { event.preventDefault(); returnWord(event.dataTransfer.getData("text/plain")); }}>
       {tool.words.filter(word => !placement[word.id]).map(word => <button type="button" key={word.id} draggable
-        onDragStart={event => event.dataTransfer.setData("text/plain", word.id)} aria-pressed={picked === word.id}
+        onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", word.id); }} aria-pressed={picked === word.id}
         onClick={() => { setPicked(word.id === picked ? "" : word.id); setNotice(""); }}>{word.text}</button>)}
+      {Object.keys(placement).length > 0 && <button type="button" className="civ-return" disabled={!picked || !placement[picked]}
+        onClick={() => returnWord(picked)}>移回詞庫</button>}
     </div>}
     {diagram}
     <div className="u4-actions">
@@ -119,7 +121,7 @@ export function ConceptTool({ tool, recordKey, attempts, onSubmit, onHint, openC
           if (submitInFlight.current) return;
           submitInFlight.current = true;
           const correct = tool.words.every(word => placement[word.id] === word.target);
-          if (onSubmit(placement, correct)) setHints({});
+          onSubmit(placement, correct);
           queueMicrotask(() => { submitInFlight.current = false; });
         }}>{last ? "檢查修正結果" : "檢查我的整理"}</button>}
       {notice && <p role="status">{notice}</p>}

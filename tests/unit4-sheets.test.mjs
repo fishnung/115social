@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
 import { challenge, concepts, names, stations, warmups } from "../app/unit4/content.ts";
 import * as grade6 from "../app/grade6/unit4/content.ts";
+import { createRound, getRoundResults } from "../app/grade6/unit4/assessment.ts";
 
 const code = readFileSync(new URL("../google-apps-script/unit4/Code.gs", import.meta.url), "utf8");
 const htmlOutput = (html) => ({ html, setXFrameOptionsMode() { return this; } });
@@ -88,6 +89,32 @@ function event(fields) {
     ...fields,
   };
 }
+
+test("六年級十二題洗牌重答保留題目代碼、各輪答案與分數", () => {
+  const { core, scenario } = grade6;
+  const questions = [...core, ...scenario];
+  const first = createRound(1, core, scenario);
+  const retry = createRound(2, core, scenario, first);
+  assert.notDeepEqual(retry.core, first.core);
+  assert.notDeepEqual(retry.scenario, first.scenario);
+  assert.deepEqual([...retry.core].sort(), [...first.core].sort());
+  assert.deepEqual([...retry.scenario].sort(), [...first.scenario].sort());
+  for (const question of questions) {
+    assert.notDeepEqual(retry.options[question.id], first.options[question.id]);
+    assert.deepEqual([...retry.options[question.id]].sort(), [0, 1, 2]);
+  }
+  assert.deepEqual(retry.values, {});
+  const answers = (round, limit) => questions.map((question, index) => event({
+    stage: "post", taskId: index < core.length ? "core" : "scenario", itemId: question.id, type: "answer",
+    attempt: round, correct: index < limit, result: String(index),
+  }));
+  const initial = answers(1, 5);
+  const correction = answers(2, 10);
+  const { results, firstAnswers } = getRoundResults([...initial, ...correction, ...answers(3, 11).slice(0, 8)], questions);
+  assert.deepEqual(results.map(round => [round.number, round.points]), [[1, 5], [2, 10]]);
+  assert.equal(firstAnswers.get(core[0].id).id, initial[0].id);
+  assert.equal(results[1].answers.get(core[0].id).id, correction[0].id);
+});
 
 test("原共用指令碼仍接受舊測試版的六年級紀錄", () => {
   const { context, sheets } = scriptMock();

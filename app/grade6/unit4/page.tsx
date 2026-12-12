@@ -6,6 +6,8 @@ import { ConceptTool } from "./activities";
 import { concepts, core, scenario, stations } from "./content";
 import type { Card, Question, Station } from "./content";
 import { CardGraphic, OpeningGraphic, ScenarioEvidence } from "./visuals";
+import { Certificate, type StationScore } from "./report";
+import { createRound, getRoundResults, type Round } from "./assessment";
 import { flushEvents, pendingEvents, readDraft, readEvents, saveDraft, saveEvents, syncConfigured, unitStorageEvent } from "./records";
 import type { EventInput, LearningEvent, Mode } from "./records";
 import "../../unit4/unit4.css";
@@ -158,22 +160,28 @@ function LearningFlow(props: WorkProps) {
   return props.mode === "pre" ? <Exploration {...props} /> : <Challenge {...props} />;
 }
 
-function CardReader({ station, active, highlight, onOpen, events, commit, heading }: {
+function CardReader({ station, active, highlight, onOpen, onClose, events, commit, heading }: {
   station: Station; active?: Card; highlight?: string; onOpen: (cardId: string) => void;
+  onClose: () => void;
   events: LearningEvent[]; commit: WorkProps["commit"]; heading?: RefObject<HTMLHeadingElement | null>;
 }) {
   const headingId = useId();
   return <>
     <div className="u4-clue-list" aria-label="本站資料卡">
-      {station.cards.map(card => <button key={card.id} type="button" aria-pressed={active?.id === card.id}
+      {station.cards.map(card => <button key={card.id} type="button" aria-expanded={active?.id === card.id}
+        id={headingId + "-" + card.id} aria-controls={active?.id === card.id ? headingId + "-card" : undefined}
         className={highlight === card.id ? "u4-highlight" : ""} onClick={() => onOpen(card.id)}>
         {card.title}{highlight === card.id && <small> · 相關線索</small>}
       </button>)}
     </div>
     {active && <article key={active.id} className={"u4-evidence" + (highlight === active.id ? " u4-evidence-hint" : "")}
-      aria-labelledby={headingId}>
+      id={headingId + "-card"} aria-labelledby={headingId}>
       <div>
         <h3 id={headingId} ref={heading} tabIndex={-1}>{active.title}</h3>
+        <button className="u4-text-button" type="button" onClick={() => {
+          onClose();
+          document.getElementById(headingId + "-" + active.id)?.focus();
+        }}>收起資料卡</button>
         {active.copy.map(copy => <p key={copy}>{copy}</p>)}
       </div>
       <CardGraphic card={active} />
@@ -207,18 +215,17 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
   const [review, setReview] = useState(Boolean(completed));
   const [selected, setSelected] = useState("");
   const [highlight, setHighlight] = useState("");
-  const [nearTool, setNearTool] = useState(false);
   const page = useHeadingFocus();
   const cardFocus = useHeadingFocus();
   const station = stations[index];
   const attempts = (id: string) => events.filter(e => e.type === "answer" && e.itemId === id);
   const ready = station.tools.every(tool => attempts(tool.id).length);
+  const correct = station.tools.every(tool => attempts(tool.id).at(-1)?.correct);
   const active = station.cards.find(card => card.id === selected);
 
   function selectStation(nextIndex: number) {
     setSelected("");
     setHighlight("");
-    setNearTool(false);
     setReview(false);
     setIndex(nextIndex);
     page.focus();
@@ -228,7 +235,6 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
     if (id !== selected || fromHint) logCard(station, id, events, commit);
     setSelected(id);
     setHighlight(fromHint ? id : "");
-    if (fromHint) setNearTool(true);
     cardFocus.focus();
   }
 
@@ -263,7 +269,8 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
         </span></li>)}
       </ul>
       <Certificate studentKey={studentKey} completion={completed} mode="pre"
-        summary={`已完成四站，${stations.filter(item => item.tools.every(tool => attempts(tool.id).at(-1)?.correct)).length} 站整理正確`} />
+        scores={stations.map(item => ({ label: concepts[item.id], points: item.tools.filter(tool => attempts(tool.id).at(-1)?.correct).length, total: item.tools.length }))}
+        summary="課前整理｜各站最近一次答對的工具數" />
     </section> : <section key={station.id} className="u4-panel civ-station" aria-labelledby="civ-station-title">
       <h2 ref={page.heading} id="civ-station-title" tabIndex={-1}>{station.title}</h2>
       <p className="u4-question">{station.question}</p>
@@ -274,15 +281,10 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
       <div className="civ-workbench">
         <aside className="civ-reading" aria-label="閱讀資料">
           <h3>閱讀資料</h3>
-          <CardReader station={station} active={active} highlight={highlight} heading={nearTool ? undefined : cardFocus.heading}
-            onOpen={id => openCard(id)} events={events} commit={commit} />
+          <CardReader station={station} active={active} highlight={highlight} heading={cardFocus.heading}
+            onOpen={id => openCard(id)} onClose={() => { setSelected(""); setHighlight(""); }} events={events} commit={commit} />
         </aside>
         <div className="civ-work-tools">
-          <details className="civ-near-tool" open={nearTool} onToggle={event => setNearTool(event.currentTarget.open)}>
-            <summary>就在這裡回看本站資料</summary>
-            {nearTool && <CardReader station={station} active={active} highlight={highlight} heading={cardFocus.heading}
-              onOpen={id => openCard(id)} events={events} commit={commit} />}
-          </details>
           {station.tools.map(tool => <ConceptTool key={tool.id} tool={tool} recordKey={studentKey + ":pre:" + tool.id}
             attempts={attempts(tool.id)} cardTitle={id => station.cards.find(card => card.id === id)?.title}
             openCard={id => openCard(id, true)}
@@ -298,212 +300,157 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
         </div>
       </div>
       {ready && <div className="civ-takeaway">
-        <h3>這一站的概念整理</h3><p>{station.takeaway}</p>
-        {station.extra && <details><summary>{station.extra.title}</summary><p>{station.extra.text}</p></details>}
+        {correct && <><h3>這一站的概念整理</h3><p>{station.takeaway}</p>
+          {station.extra && <details><summary>{station.extra.title}</summary><p>{station.extra.text}</p></details>}</>}
         <button type="button" className="u4-button" onClick={advance}>{completed ? "返回課前回顧" : "繼續學習"}</button>
       </div>}
     </section>}
   </>;
 }
 
-function QuestionOptions({ question, prefix, value, setValue }: {
-  question: Question; prefix: string; value?: number; setValue: (value: number) => void;
-}) {
-  return <div className="u4-options">{question.options.map((option, index) => <label key={option}
-    className={value === index ? "u4-selected" : ""}>
-    <input type="radio" name={prefix + question.id} checked={value === index} onChange={() => setValue(index)} />
-    <b aria-hidden="true">{"ABC"[index]}.</b> {option}
-  </label>)}</div>;
-}
+const questions = [...core, ...scenario];
+const questionsById = new Map(questions.map(question => [question.id, question]));
 
-function FirstSubmission({ title, items, evidence, studentKey, onSubmit }: {
-  title: string; items: Question[]; evidence?: boolean; studentKey: string;
-  onSubmit: (values: Record<string, number>) => void;
+function AssessmentForm({ round, locked, save, submit }: {
+  round: Round; locked: ReadonlyMap<string, LearningEvent> | undefined; save: (round: Round) => void;
+  submit: (round: Round) => void;
 }) {
-  const key = studentKey + ":post:" + items[0].id;
-  const [values, setValues] = useState(() => readDraft<Record<string, number>>(key, {}));
-  const count = items.filter(q => Number.isInteger(values[q.id])).length;
-  return <form className="u4-panel" aria-labelledby="civ-assessment-title" onSubmit={event => {
+  const count = questions.filter(q => Number.isInteger(round.values[q.id])).length;
+  function renderQuestion(id: string, index: number) {
+    const question = questionsById.get(id)!;
+    return <fieldset className="u4-choice" key={id}>
+      <legend>{index + 1}. {question.text}</legend>
+      <div className="u4-options">{round.options[id].map((option, position) => <label key={option}
+        className={round.values[id] === option ? "u4-selected" : ""}>
+        <input type="radio" name={"round-" + round.number + "-" + id} checked={round.values[id] === option}
+          disabled={locked?.has(id)} onChange={() => save({ ...round, values: { ...round.values, [id]: option } })} />
+        <b aria-hidden="true">{"ABC"[position]}.</b> {question.options[option]}
+      </label>)}</div>
+    </fieldset>;
+  }
+
+  return <form onSubmit={event => {
     event.preventDefault();
-    if (count === items.length) onSubmit(values);
+    if (count === questions.length) submit(round);
   }}>
-    <h2 id="civ-assessment-title">{title}</h2>
-    {evidence ? <ScenarioEvidence /> : <p>請先獨立完成八題。兩部分都送出後可查看回饋、回看資料與修正。</p>}
-    <div className="u4-choice-grid">
-      {items.map((question, index) => <fieldset className="u4-choice" key={question.id}>
-        <legend>{index + 1}. {question.text}</legend>
-        <QuestionOptions question={question} prefix="first-" value={values[question.id]} setValue={value => {
-          const next = { ...values, [question.id]: value };
-          setValues(next);
-          saveDraft(key, next);
-        }} />
-      </fieldset>)}
-    </div>
+    <h3>八題核心概念檢核</h3>
+    <div className="u4-choice-grid">{round.core.map(renderQuestion)}</div>
+    <h3>跨站情境｜讓學校附近的路更安全</h3>
+    <ScenarioEvidence />
+    <div className="u4-choice-grid">{round.scenario.map((id, index) => renderQuestion(id, index + core.length))}</div>
     <div className="u4-actions">
-      <button type="submit" className="u4-button" disabled={count !== items.length}>送出{evidence ? "情境題組" : "核心檢核"}</button>
-      <span role="status">已選 {count}／{items.length} 題</span>
+      <button type="submit" className="u4-button" disabled={count !== questions.length}>送出 12 題答案</button>
+      <span role="status">已選 {count}／{questions.length} 題</span>
     </div>
   </form>;
 }
 
-function RetryQuestion({ question, attempt, onRetry, onReview }: {
-  question: Question; attempt: LearningEvent; onRetry: (value: number) => boolean; onReview: () => void;
-}) {
-  const [value, setValue] = useState<number>();
-  return <fieldset className="u4-choice">
-    <legend>{question.text}</legend>
-    <p className={attempt.correct ? "u4-feedback u4-ok" : "u4-feedback"}>
-      <b>{attempt.correct ? "這次判斷有根據" : "這一題可以再想一想"}</b>
-      <br />{attempt.correct ? question.why : question.misconceptions[Number(attempt.result)]}
-    </p>
-    {!attempt.correct && <>
-      <button className="u4-text-button" type="button" onClick={onReview}>回看相關資料</button>
-      <QuestionOptions question={question} prefix="retry-" value={value} setValue={setValue} />
-      <button className="u4-button" type="button" disabled={value === undefined || value === Number(attempt.result)}
-        onClick={() => { if (value !== undefined && onRetry(value)) setValue(undefined); }}>送出修正</button>
-    </>}
-  </fieldset>;
-}
-
 function Challenge({ studentKey, events, commit }: WorkProps) {
-  const attempts = (id: string) => events.filter(e => e.type === "answer" && e.itemId === id);
-  const itemTask = (question: Question) => question.id.startsWith("K") ? "core" : "scenario";
-  const coreDone = core.every(q => attempts(q.id).length);
-  const scenarioDone = scenario.every(q => attempts(q.id).length);
-  const completed = events.find(e => e.type === "stage_complete");
-  const [resource, setResource] = useState<{ station: Station; id: string }>();
-  const [fix, setFix] = useState<string>();
+  const { results, lastRecorded, firstAnswers } = getRoundResults(events, questions);
+  const latest = results.at(-1);
+  const completed = events.find(event => event.type === "stage_complete");
+  const draftKey = studentKey + ":post:assessment";
+  const [draft, setDraft] = useState(() => readDraft<Round | null>(draftKey, null));
+  const [resource, setResource] = useState<{ station: Station; id: string; highlight: boolean }>();
+  const assessmentFocus = useHeadingFocus();
   const resourceFocus = useHeadingFocus();
-  const reviewFocus = useHeadingFocus();
+  const round = draft && draft.number > (latest?.number ?? 0) ? draft : !latest
+    ? { ...createRound(1, core, scenario), values: {
+      ...readDraft<Record<string, number>>(studentKey + ":post:K1", {}),
+      ...readDraft<Record<string, number>>(studentKey + ":post:S1", {}),
+      ...Object.fromEntries([...(firstAnswers ?? [])].map(([id, event]) => [id, Number(event.result)])),
+    } }
+    : undefined;
 
-  function response(question: Question, value: number, hintUsed = false): EventInput {
-    return { type: "answer", taskId: itemTask(question), itemId: question.id, conceptId: question.concept,
-      attempt: attempts(question.id).length + 1, correct: value === question.answer, result: String(value), hintUsed };
+  const scores: StationScore[] = latest ? stations.map(station => {
+    const entries = questions.filter(question => question.concept === station.id);
+    return { label: concepts[station.id], points: entries.filter(q => latest.answers.get(q.id)?.correct).length, total: entries.length };
+  }) : [];
+  const percent = (points: number) => Math.round(points * 100 / questions.length);
+
+  function saveRound(next: Round) {
+    setDraft(next);
+    saveDraft(draftKey, next);
   }
-  function firstSubmit(items: Question[], values: Record<string, number>) {
-    const fresh = items.filter(q => !attempts(q.id).length);
-    if (fresh.length) commit(fresh.map(q => response(q, values[q.id])));
+
+  function submitRound(current: Round) {
+    const inputs: EventInput[] = questions.filter(question => current.number !== 1 || !firstAnswers?.has(question.id)).map(question => {
+      const value = current.values[question.id];
+      return {
+        type: "answer", taskId: question.id.startsWith("K") ? "core" : "scenario", itemId: question.id, conceptId: question.concept,
+        attempt: current.number, correct: value === question.answer, result: String(value),
+        hintUsed: events.some(event => (event.type === "resource_open" || event.type === "resource_revisit") &&
+          event.taskId === question.concept && (!latest || event.at >= latest.date)),
+      };
+    });
+    if (!completed) inputs.push({ type: "stage_complete", taskId: "unit" });
+    if (!commit(inputs)) return;
+    saveRound({ ...current, values: {} });
+    assessmentFocus.focus();
   }
+
   function openResource(station: Station, id: string, question?: Question) {
-    setResource({ station, id });
+    setResource({ station, id, highlight: Boolean(question) });
     logCard(station, id, events, commit);
-    if (question && !events.some(e => e.type === "hint" && e.itemId === question.id)) {
-      commit([{ type: "hint", taskId: itemTask(question), conceptId: question.concept, itemId: question.id, result: id }]);
-    }
+    if (question) commit([{ type: "hint", taskId: question.id.startsWith("K") ? "core" : "scenario",
+      conceptId: question.concept, itemId: question.id, result: id }]);
     resourceFocus.focus();
   }
-  if (!coreDone) return <FirstSubmission key="core" title="八題核心概念檢核" items={core}
-    studentKey={studentKey} onSubmit={values => firstSubmit(core, values)} />;
-  if (!scenarioDone) return <FirstSubmission key="scenario" title="讓學校附近的路更安全" items={scenario} evidence
-    studentKey={studentKey} onSubmit={values => firstSubmit(scenario, values)} />;
-
-  const summary = stations.map(station => {
-    const entries = [...core, ...scenario].filter(q => q.concept === station.id)
-      .map(q => ({ question: q, last: attempts(q.id).at(-1)! }));
-    return { station, entries, passed: entries.filter(e => e.last.correct).length };
-  });
-  const total = summary.reduce((sum, item) => sum + item.passed, 0);
 
   return <>
-    <section className="u4-panel" aria-labelledby="civ-repair">
-      <h2 id="civ-repair">檢視理解與自主補救</h2>
-      <p>首次作答已保存。你可以回看資料、修正判斷，再查看學習回顧。</p>
-      {summary.map(({ station, entries, passed }) => <div className="civ-result" key={station.id}>
-        <h3>{concepts[station.id]}</h3>
-        <p><b>已掌握的理解</b> {passed}／{entries.length} 題判斷有根據。</p>
-        <p><b>值得再回看的資料</b> {passed === entries.length && "這一站目前都已答對。"}</p>
-        <div className="u4-clue-list">
-          {[...new Set(entries.filter(entry => !entry.last.correct).map(entry => entry.question.card))].map(id =>
-            <button type="button" key={id} onClick={() => openResource(station, id)}>{station.cards.find(card => card.id === id)?.title}</button>)}
-        </div>
-        <button className="u4-button u4-secondary" type="button" aria-expanded={fix === station.id}
-          onClick={() => setFix(fix === station.id ? undefined : station.id)}>{fix === station.id ? "收起作答回饋" : "查看作答回饋與修正"}</button>
-        {fix === station.id && <>
-          <details className="civ-evidence-detail"><summary>回看情境與模擬資料</summary><ScenarioEvidence /></details>
-          <div className="u4-choice-grid">
-            {entries.map(({ question, last }) => <RetryQuestion key={question.id} question={question} attempt={last}
-              onReview={() => openResource(station, question.card, question)} onRetry={value => commit([response(question, value,
-                events.some(e => e.type === "hint" && e.itemId === question.id) ||
-                events.some(e => (e.type === "resource_revisit" || e.type === "resource_open") && e.taskId === station.id))])} />)}
-          </div>
-        </>}
-      </div>)}
-      <details className="civ-evidence-detail"><summary>自主回看四站資料</summary>
-        <div className="u4-clue-list">{stations.map(station => <button key={station.id} type="button"
-          onClick={() => openResource(station, station.cards[0].id)}>{station.title}</button>)}</div>
-      </details>
-      {resource && <div className="civ-resource">
-        <div className="u4-actions"><b>{resource.station.title}</b><button className="u4-button u4-secondary" type="button"
-          onClick={() => setResource(undefined)}>收起資料</button></div>
-        <CardReader station={resource.station} active={resource.station.cards.find(card => card.id === resource.id)}
-          highlight={resource.id} events={events} commit={commit} heading={resourceFocus.heading}
-          onOpen={id => openResource(resource.station, id)} />
+    <section className="u4-panel" id="civ-assessment" aria-labelledby="civ-assessment-title">
+      <h2 id="civ-assessment-title" ref={assessmentFocus.heading} tabIndex={-1}>課後概念檢核</h2>
+      {latest && <div className="civ-score" aria-live="polite">
+        <div><strong>{percent(latest.points)}</strong><span>／100 分</span></div>
+        <p>最近一次答對 {latest.points}／12 題 · 已完成 {results.length} 輪</p>
       </div>}
-      {!completed && <button className="u4-button" type="button" onClick={() => {
-        if (commit([{ type: "stage_complete", taskId: "unit" }])) reviewFocus.focus();
-      }}>查看課後學習回顧</button>}
+      {round ? <AssessmentForm key={round.number} round={round} locked={round.number === 1 ? firstAnswers : undefined}
+        save={saveRound} submit={submitRound} /> : <>
+        <p>答案已保存。可以先閱讀下方資料卡，再回來挑戰。</p>
+        <button className="u4-button" type="button" onClick={() => {
+          saveRound(createRound(lastRecorded + 1, core, scenario, draft ?? undefined));
+          assessmentFocus.focus();
+        }}>重新作答</button>
+        <details className="civ-evidence-detail"><summary>查看每輪分數</summary>
+          <ol>{results.map((result, index) => <li key={result.number}>第 {index + 1} 輪 · {percent(result.points)} 分（{result.points}／12）</li>)}</ol>
+        </details>
+      </>}
     </section>
-    {completed && <section className="u4-panel" aria-labelledby="civ-post-review">
-      <h2 id="civ-post-review" tabIndex={-1} ref={reviewFocus.heading}>我的課後學習回顧</h2>
-      <p>最近一次結果，共 {total}／12 題判斷有根據。</p>
-      <ul className="civ-overview">{summary.map(({ station, passed, entries }) => <li key={station.id}>
-        <b>{concepts[station.id]}</b><span>{passed === entries.length ? "目前已掌握" : "可再補強"} · {passed}／{entries.length}</span>
-      </li>)}</ul>
-      <Certificate studentKey={studentKey} completion={completed} mode="post" summary={`已提交 12 題，最近一次結果答對 ${total} 題`} />
-    </section>}
+    {latest && <>
+      <section className="u4-panel" aria-labelledby="civ-repair">
+        <h2 id="civ-repair">四站資料卡</h2>
+        {stations.map(station => {
+          const missed = questions.filter(q => q.concept === station.id && !latest.answers.get(q.id)?.correct);
+          return <section className="civ-result" key={station.id} aria-label={station.title}>
+            <h3>{station.title}</h3>
+            {!round && missed.map(question => <p className="civ-missed" key={question.id}>
+              {question.misconceptions[Number(latest.answers.get(question.id)?.result)]}{" "}
+              <button type="button" className="u4-text-button" onClick={() => openResource(station, question.card, question)}>
+                {station.cards.find(card => card.id === question.card)?.title}
+              </button>
+            </p>)}
+            <CardReader station={station}
+              active={resource?.station.id === station.id ? station.cards.find(card => card.id === resource.id) : undefined}
+              highlight={resource?.station.id === station.id && resource.highlight ? resource.id : undefined}
+              heading={resource?.station.id === station.id ? resourceFocus.heading : undefined}
+              events={events} commit={commit} onOpen={id => openResource(station, id)} onClose={() => setResource(undefined)} />
+          </section>;
+        })}
+        <a className="u4-button u4-secondary" href="#civ-assessment">回到概念檢核</a>
+      </section>
+      {completed && <section className="u4-panel" aria-labelledby="civ-post-review">
+        <h2 id="civ-post-review">我的課後學習回顧</h2>
+        <ul className="civ-overview">{scores.map(score => <li key={score.label}>
+          <b>{score.label}</b><span>{score.points === score.total ? "目前已掌握" : "可再補強"} · {score.points}／{score.total}</span>
+        </li>)}</ul>
+        <Certificate studentKey={studentKey} completion={completed} mode="post" scores={scores}
+          summary={`最近一輪 ${percent(latest.points)} 分（${latest.points}／12）｜共 ${results.length} 輪`} />
+      </section>}
+      {!completed && !round && <section className="u4-panel">
+        <button type="button" className="u4-button" onClick={() => commit([{ type: "stage_complete", taskId: "unit" }])}>
+          查看課後學習報告
+        </button>
+      </section>}
+    </>}
   </>;
-}
-
-function Certificate({ studentKey, completion, mode, summary }: { studentKey: string; completion: LearningEvent; mode: Mode; summary: string }) {
-  const [error, setError] = useState("");
-  const [image, setImage] = useState<{ url: string; summary: string }>();
-  const title = mode === "pre" ? "自主探索完成證書" : "概念挑戰完成證書";
-  const date = new Intl.DateTimeFormat("zh-TW", { dateStyle: "long", timeZone: "Asia/Taipei" }).format(new Date(completion.at));
-  const number = "G6U4-" + completion.id.slice(0, 8).toUpperCase();
-  const imageUrl = image?.url;
-  useEffect(() => () => { if (imageUrl) URL.revokeObjectURL(imageUrl); }, [imageUrl]);
-
-  function prepareImage() {
-    setError("");
-    const canvas = document.createElement("canvas");
-    canvas.width = 1600;
-    canvas.height = 1100;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) { setError("目前無法產生圖片，請換用其他瀏覽器再試。"); return; }
-    ctx.fillStyle = "#fffaf0";
-    ctx.fillRect(0, 0, 1600, 1100);
-    ctx.strokeStyle = "#115b51";
-    ctx.lineWidth = 28;
-    ctx.strokeRect(36, 36, 1528, 1028);
-    ctx.strokeStyle = "#bf902d";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(71, 71, 1458, 958);
-    ctx.textAlign = "center";
-    const line = (text: string, y: number, size: number) => {
-      ctx.fillStyle = "#123f45";
-      ctx.font = `700 ${size}px sans-serif`;
-      ctx.fillText(text, 800, y, 1310);
-    };
-    line("115 社會自主學習網 · 六年級第四單元", 190, 39);
-    line(title, 344, 77);
-    line(studentKey, 497, 66);
-    line("生活中的規範與運作", 618, 51);
-    line(summary, 729, 36);
-    line(date, 845, 32);
-    line("證書編號 " + number, 915, 27);
-    canvas.toBlob(blob => {
-      if (!blob) { setError("圖片暫時無法產生，請再試一次。"); return; }
-      setImage({ url: URL.createObjectURL(blob), summary });
-    }, "image/png");
-  }
-
-  return <div className="u4-certificate">
-    <h3>{title}</h3><p>〈生活中的規範與運作〉</p>
-    <p>{studentKey} · {date}</p><p>{summary}</p>
-    {image && image.summary === summary ? <>
-      <img className="civ-certificate-image" src={image.url} alt={title + "預覽"} width="1600" height="1100" />
-      <a className="u4-button u4-gold" href={image.url} download={title + "-" + studentKey + ".png"}>下載 PNG 圖片證書</a>
-    </> : <button type="button" className="u4-button u4-gold" onClick={prepareImage}>產生 PNG 圖片證書</button>}
-    {error && <p role="alert">{error}</p>}
-  </div>;
 }

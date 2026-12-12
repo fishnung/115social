@@ -48,9 +48,10 @@ export function ScenarioEvidence() {
     <p>學校附近的人行道經常被機車占用，部分學生和行動不便的居民得繞到車道通行。</p>
     <p>居民向地方政府反映，希望改善人行道與停車管理。政府實施措施後，持續記錄違規占用情形。</p>
     <table>
-      <caption>教學模擬資料</caption>
+      <caption>人行道違規占用通報｜改善前後比較</caption>
       <thead><tr><th scope="col">觀察期間</th><th scope="col">每週違規占用通報次數</th></tr></thead>
       <tbody><tr><th scope="row">改善前</th><td>24 件</td></tr><tr><th scope="row">改善後</th><td>9 件</td></tr></tbody>
     </table>
+    <small className="civ-simulation-note">教學模擬資料</small>
   </div>;
 }

@@ -27,7 +27,6 @@
 .civ-placed button { font-size: .94rem; padding: 4px 6px; }
 .civ-misplaced { outline: 2px solid #ae721d; background: #fff2d0; }
 .civ-tool-hint { display: grid; gap: 4px; }
-.civ-tool-hint p { margin: 0; }
 .civ-venn { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; padding: 20px 4px; }
 .civ-circle { position: absolute; z-index: -1; width: 64%; height: 100%; border: 2px solid #5b8e9c; border-radius: 48%; background: #add4e084; top: 0; }
 .civ-left { left: 0; }
@@ -35,11 +34,9 @@
 .civ-venn-middle .civ-slot { background: #f5f0d8; border-color: #927c4d; }
 .civ-venn .civ-slot { min-height: 92px; }
 .civ-government { display: grid; gap: 8px; }
-.civ-government-link { display: grid; grid-template-columns: minmax(0,1fr) 22px minmax(0,1fr); align-items: center; gap: 5px; }
 .civ-destination { display: grid; background: #fff; border: 1px solid #a6bbb3; border-radius: 8px; padding: 8px; font-weight: 700; }
 .civ-destination small { font-weight: 500; }
-.civ-arrow, .civ-flow-link { color: #335d68; font-weight: 800; }
-.civ-arrow { text-align: center; font-size: 1.25rem; }
+.civ-flow-link { color: #335d68; font-weight: 800; }
 .civ-flow-link { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 3px 0; }
 .civ-flow-link span { font-size: 1.35rem; }
 .civ-cooperate { padding-top: 4px; }
@@ -53,11 +50,7 @@
 .civ-result { border-top: 1px solid var(--u4-border); margin-top: 16px; padding-top: 10px; }
 .civ-result h3 { margin-top: 8px; }
 .civ-result .u4-options { margin-block: 12px; }
-.civ-resource { margin-block: 14px; }
-.civ-resource > .u4-actions { margin-bottom: 10px; }
 .civ-evidence-detail { margin-block: 10px; }
-.civ-near-tool { margin-bottom: 12px; border: 1px solid var(--u4-border); border-radius: 8px; padding-inline: 9px; }
-.civ-near-tool article { display: block; margin-bottom: 9px; }
 .civ-overview { display: grid; gap: 8px; list-style: none; padding: 0; }
 .civ-overview li { border-radius: 8px; padding: 8px 12px; background: #eaf4ef; display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
 .civ-certificate-image { display: block; width: 100%; height: auto; border-radius: 6px; }
@@ -70,3 +63,20 @@
   .civ-venn { padding-inline: 0; }
   .civ-venn .civ-slot { padding-inline: 4px; }
 }
+.civ-bank { border: 1px dashed #8eaba5; border-radius: 8px; min-height: 54px; padding: 6px; }
+.civ-placed .civ-move-word { background: transparent; border: 0; color: inherit; font-weight: 750; cursor: grab; }
+.civ-move-word[aria-pressed=true] { box-shadow: inset 0 0 0 2px #ac7419; }
+.civ-placed > button[aria-label] { width: fit-content; min-height: 44px; }
+.civ-gov-topic { padding: 8px; text-align: center; font-size: 1.2rem; font-weight: 800; }
+.civ-gov-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; gap: 8px; }
+.civ-gov-row .civ-slot { height: 100%; }
+.civ-gov-row > div:has(> small) .civ-slot { height: auto; }
+.civ-government .civ-cooperate { display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 750; margin: 0; }
+.civ-government .civ-cooperate span { font-size: 1.6rem; }
+.civ-simulation-note { display: block; text-align: right; color: var(--u4-subtle); }
+.civ-score { border-radius: 16px; padding: 12px 18px; margin-bottom: 15px; background: #e7f4eb; }
+.civ-score strong { font-size: 2.4rem; color: var(--u4-forest); }
+.civ-score p { margin: 0; }
+.civ-missed { background: #fff4da; padding: 7px 10px; border-radius: 8px; }
+.civ-missed .u4-text-button { margin: 0; }
+#civ-assessment { scroll-margin-top: 18px; }
