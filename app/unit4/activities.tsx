@@ -10,7 +10,7 @@ export function HintCardLink({ title, onOpen }: { title: string; onOpen: () => v
 }
 
 export function ChoiceBlock({ question, records, retryFeedback, onAnswer, onHint, hinted, hintLink, children }: {
-  question: Choice; records: LearningEvent[]; retryFeedback?: string;
+  question: Omit<Choice, "concept">; records: AnswerRecord[]; retryFeedback?: string;
   onAnswer: (answer: number) => void; onHint?: () => void; hinted?: boolean; hintLink?: ReactNode; children?: ReactNode;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
@@ -41,6 +41,8 @@ export function ChoiceBlock({ question, records, retryFeedback, onAnswer, onHint
     {hinted && !correct && <div className="u4-hint" aria-live="polite">{question.hint}{hintLink}</div>}
   </fieldset>;
 }
+
+type AnswerRecord = Pick<LearningEvent, "id" | "result" | "correct" | "attempt">;
 
 export function Picture({ art, alt, eager = false }: { art: string; alt: string; eager?: boolean }) {
   const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -102,12 +104,15 @@ export function TerrainDiagram({ kind }: { kind: string }) {
   </div>;
 }
 
-export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHint, onCheck }: {
-  tool: Tool; recordKey: string; records: LearningEvent[]; hintTarget?: string;
+export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHint, onCheck,
+  loadDraft = readDraft, persistDraft = saveDraft, cardHints }: {
+  tool: Omit<Tool, "concept">; recordKey: string; records: AnswerRecord[]; hintTarget?: string;
   hintLink: (clueId: string) => ReactNode;
   onHint: (clueId: string) => void; onCheck: (placements: Record<string, string>, correct: boolean) => void;
+  loadDraft?: typeof readDraft; persistDraft?: typeof saveDraft;
+  cardHints?: Record<string, { hint: string; contrast?: string }>;
 }) {
-  const [draft, setDraft] = useState(() => readDraft(recordKey, { placements: {} as Record<string, string> }));
+  const [draft, setDraft] = useState(() => loadDraft(recordKey, { placements: {} as Record<string, string> }));
   const placements = draft.placements;
   const [selected, setSelected] = useState("");
   const [placementNote, setPlacementNote] = useState("");
@@ -115,7 +120,8 @@ export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHin
   const locked = Boolean(last?.correct);
   const checked: Record<string, string> = last ? JSON.parse(last.result ?? "{}") : {};
   const previous = records.at(-2);
-  const prior: Record<string, string> = tool.kind === "group" && previous ? JSON.parse(previous.result ?? "{}") : {};
+  const individualHints = tool.kind === "group" || Boolean(cardHints);
+  const prior: Record<string, string> = individualHints && previous ? JSON.parse(previous.result ?? "{}") : {};
   const [cardHelp, setCardHelp] = useState<{ attempt: string; card: string }>();
   const wrongCard = tool.cards.find((card) => (checked[card.id] ?? "") !== card.slot);
   const reviewed = Boolean(last && !last.correct);
@@ -125,7 +131,7 @@ export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHin
   function update(next: Record<string, string>) {
     const value = { placements: next };
     setDraft(value);
-    saveDraft(recordKey, value);
+    persistDraft(recordKey, value);
   }
   function place(id: string, slotId: string) {
     if (!id || locked || !tool.cards.some((card) => card.id === id)) return;
@@ -133,7 +139,7 @@ export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHin
     if (!slot) return;
     const next = { ...placements };
     const existing = Object.entries(next).filter(([card, dest]) => card !== id && dest === slotId);
-    if (tool.kind === "group" && existing.length >= slot.count) {
+    if (individualHints && existing.length >= slot.count) {
       setPlacementNote("這組已放滿。先把需要更換的卡片移回詞庫，再放入新卡。");
       return;
     }
@@ -171,21 +177,21 @@ export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHin
         <strong>{tool.kind === "group" ? `第 ${i + 1} 組` : slot.label}</strong>
         {tool.kind === "group" && <small>{slot.label}</small>}
         {tool.cards.filter((card) => placements[card.id] === slot.id).map((card) => {
-          const needsReview = tool.kind === "group" && reviewed && checked[card.id] === slot.id && card.slot !== slot.id;
-          const shore = needsReview && shores.find(item => item.id === card.clue);
-          const showHelp = shore && last && cardHelp?.attempt === last.id && cardHelp?.card === card.id;
+          const needsReview = individualHints && reviewed && checked[card.id] === slot.id && card.slot !== slot.id;
+          const guidance = needsReview && (cardHints?.[card.clue] ?? shores.find(item => item.id === card.clue));
+          const showHelp = guidance && last && cardHelp?.attempt === last.id && cardHelp?.card === card.id;
           return <div className={"u4-taken" + (needsReview ? " u4-card-review" : "")} key={card.id}>
             {card.art && <Picture art={card.art} alt={card.text + "的地貌示意"} />}
             <span>{card.text}</span>
-            {shore && last && <div className="u4-card-feedback">
+            {guidance && last && <div className="u4-card-feedback">
               <small>這張卡再看一下</small>
               <button type="button" aria-expanded={Boolean(showHelp)} onClick={() => {
                 setCardHelp(showHelp ? undefined : { attempt: last.id, card: card.id });
-                if (!showHelp) onHint(shore.id);
+                if (!showHelp) onHint(card.clue);
               }}>看這張卡的提示</button>
               {showHelp && <div aria-live="polite">
-                <p>{shore.hint}{prior[card.id] && prior[card.id] !== card.slot && <><br />{shore.contrast}</>}</p>
-                {hintLink(shore.id)}
+                <p>{guidance.hint}{guidance.contrast && prior[card.id] && prior[card.id] !== card.slot && <><br />{guidance.contrast}</>}</p>
+                {hintLink(card.clue)}
               </div>}
             </div>}
             {!locked && <button type="button" onClick={() => remove(card.id)} aria-label={`將 ${card.text} 移回詞庫`}>移回</button>}
@@ -203,12 +209,12 @@ export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHin
       </button>}
       {reviewed && <button type="button" className="u4-button u4-tool-quiet" disabled={!Object.keys(placements).length}
         onClick={() => { update({}); setSelected(""); setPlacementNote(""); }}>清空配置重做</button>}
-      {tool.kind !== "group" && reviewed && wrongCard && <button type="button" className="u4-button u4-tool-quiet" onClick={() => onHint(wrongCard.clue)}>找提示線索</button>}
+      {!individualHints && reviewed && wrongCard && <button type="button" className="u4-button u4-tool-quiet" onClick={() => onHint(wrongCard.clue)}>找提示線索</button>}
     </div>
     {last && (locked || reviewed) && <p role="status" className="u4-tool-feedback">
       <strong>第 {last.attempt ?? records.length} 次 · {locked ? "配置正確" : "再試一次"}</strong>
-      {!locked && <><br />{tool.kind === "group" ? "標了「這張卡再看一下」的卡片可以先點提示。其他卡片原位保留，調整後再送出。" : "想一想哪張卡需要換位置。你可以移回個別卡片，或清空後重做，再送出修正。"}</>}
+      {!locked && <><br />{individualHints ? "標了「這張卡再看一下」的卡片可以先點提示。其他卡片原位保留，調整後再送出。" : "想一想哪張卡需要換位置。你可以移回個別卡片，或清空後重做，再送出修正。"}</>}
     </p>}
-    {tool.kind !== "group" && hintTarget && reviewed && <div className="u4-hint" aria-live="polite">{tool.hint}{hintLink(hintTarget)}</div>}
+    {!individualHints && hintTarget && reviewed && <div className="u4-hint" aria-live="polite">{tool.hint}{hintLink(hintTarget)}</div>}
   </section>;
 }

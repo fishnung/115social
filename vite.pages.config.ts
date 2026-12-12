@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
@@ -19,6 +19,7 @@ export default defineConfig({
   },
   define: {
     "process.env.NEXT_PUBLIC_BASE_PATH": JSON.stringify("/115social"),
+    "process.env.NEXT_PUBLIC_G6U4_SHEETS_SYNC": JSON.stringify(process.env.NEXT_PUBLIC_G6U4_SHEETS_SYNC ?? ""),
   },
   plugins: [
     react(),
@@ -31,6 +32,10 @@ export default defineConfig({
           mkdirSync(routeDir, { recursive: true });
           copyFileSync(source, path.join(routeDir, "index.html"));
         }
+        const previewDir = path.join(outputDir, "grade6/unit4");
+        mkdirSync(previewDir, { recursive: true });
+        writeFileSync(path.join(previewDir, "index.html"), readFileSync(source, "utf8")
+          .replace("</head>", '<meta name="robots" content="noindex, nofollow">\n  </head>'));
         copyFileSync(source, path.join(outputDir, "404.html"));
       },
     },

@@ -30,10 +30,37 @@ const U4_TOOLS = {
   'S-map': { cards: ['1','2','3','4'], slots: ['a','b','c'] },
   'S-compare': { cards: ['1','2','3'], slots: ['a','b','c'] }
 };
+const U4_UNITS = {
+  G5U4: { classCode: '501', concepts: U4_CONCEPTS, items: U4_ITEMS, resources: U4_RESOURCES, tools: U4_TOOLS,
+    scenarios: ['LP','LA','CP','CA','SP','SA'] },
+  G6U4: {
+    classCode: '601',
+    concepts: new Set(['norms','law','youth','constitution','equality','duties','government','participation']),
+    items: {
+      warmup: ['W1','W2','W3'],
+      rules: ['R-tool','R1','R2','R3','RA'],
+      rights: ['F-tool','F1','F2','F3','FA'],
+      civic: ['C-tool','C1','C2','C3','CA'],
+      challenge: ['Q1','Q2','Q3','Q4','Q5','Q6','Q7','Q8'],
+      unit: []
+    },
+    resources: {
+      rules: ['norms','morality','youth'],
+      rights: ['constitution','fairness','duties'],
+      civic: ['levels','branches','participation']
+    },
+    tools: {
+      'R-tool': { cards: ['r1','r2','r3','r4','r5','r6'], slots: ['moral','both','legal'] },
+      'F-tool': { cards: ['f1','f2','f3','f4','f5'], slots: ['right','duty','both'] },
+      'C-tool': { cards: ['c1','c2','c3','c4'], slots: ['central','city','council','resident'] }
+    },
+    scenarios: ['RA','FA','CA']
+  }
+};
 
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (!ss) throw new Error('請從第四單元的新試算表開啟 Apps Script。');
+  if (!ss) throw new Error('請從第四單元的共用試算表開啟 Apps Script。');
   for (const kind of Object.keys(U4_TABS)) {
     const sheet = ss.getSheetByName(U4_TABS[kind]) || ss.insertSheet(U4_TABS[kind]);
     if (!sheet.getLastRow()) {
@@ -47,7 +74,7 @@ function setup() {
 }
 
 function doGet() {
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, unitId: 'G5U4', version: 1 }))
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, unitId: 'G5U4', unitIds: Object.keys(U4_UNITS), version: 1 }))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -65,7 +92,7 @@ function doPost(e) {
   let ids;
   try { ids = persist_(payload); }
   catch (error) {
-    console.warn('G5U4 sync: ' + error.message);
+    console.warn('U4 sync: ' + error.message);
     return receipt_(origin, nonce, false, []);
   }
   return receipt_(origin, nonce, true, ids);
@@ -158,29 +185,35 @@ function fingerprint_(e) {
 function row_(kind, e, hash) {
   const common = [e.id, hash, e.unitId, e.studentKey, e.stage, e.taskId, e.conceptId || '', new Date(e.at), new Date()];
   if (kind === 'answers') return [...common, e.itemId,
-    ['LP','LA','CP','CA','SP','SA'].includes(e.itemId) ? '情境應用' : e.attempt === 1 ? '首次' : '修正',
+    U4_UNITS[e.unitId].scenarios.includes(e.itemId) ? '情境應用' : e.attempt === 1 ? '首次' : '修正',
     e.result, e.correct, e.attempt, e.hintUsed];
   if (kind === 'completion') return [...common, e.type, e.result || ''];
   return [...common, e.type, e.itemId || '', e.result || ''];
 }
 
 function validate_(e) {
-  if (!e || e.unitId !== 'G5U4' ||
+  const config = e && Object.prototype.hasOwnProperty.call(U4_UNITS, e.unitId) && U4_UNITS[e.unitId];
+  if (!config ||
     typeof e.id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-\d{2}$/.test(e.id) ||
-    typeof e.studentKey !== 'string' || !/^501-(?:0[1-9]|[1-9]\d)$/.test(e.studentKey) ||
-    !['pre','post'].includes(e.stage) || !Object.prototype.hasOwnProperty.call(U4_ITEMS, e.taskId) ||
+    typeof e.studentKey !== 'string' || !/^(?:501|601)-(?:0[1-9]|[1-9]\d)$/.test(e.studentKey) ||
+    !e.studentKey.startsWith(config.classCode + '-') ||
+    !['pre','post'].includes(e.stage) || !Object.prototype.hasOwnProperty.call(config.items, e.taskId) ||
     typeof e.at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(e.at) ||
-    !Number.isFinite(Date.parse(e.at)) || (e.conceptId !== undefined && !U4_CONCEPTS.has(e.conceptId))) {
+    !Number.isFinite(Date.parse(e.at)) || (e.conceptId !== undefined && !config.concepts.has(e.conceptId))) {
     throw new Error('事件欄位錯誤');
   }
   if ((e.taskId === 'warmup' && e.stage !== 'pre') || (e.taskId === 'challenge' && e.stage !== 'post')) {
     throw new Error('任務階段不符');
   }
+  if (e.unitId === 'G6U4' && config.resources[e.taskId] && ['answer', 'hint'].includes(e.type) &&
+    (e.stage === 'pre') !== Object.prototype.hasOwnProperty.call(config.tools, e.itemId)) {
+    throw new Error('任務階段不符');
+  }
   if (e.type === 'answer') {
-    if (!U4_ITEMS[e.taskId].includes(e.itemId) || !U4_CONCEPTS.has(e.conceptId) || typeof e.result !== 'string' ||
+    if (!config.items[e.taskId].includes(e.itemId) || !config.concepts.has(e.conceptId) || typeof e.result !== 'string' ||
       typeof e.correct !== 'boolean' || typeof e.hintUsed !== 'boolean' ||
       !Number.isInteger(e.attempt) || e.attempt < 1 || e.attempt > 999) throw new Error('作答欄位錯誤');
-    const tool = U4_TOOLS[e.itemId];
+    const tool = config.tools[e.itemId];
     if (tool) {
       if (e.result.length > 350) throw new Error('操作內容過長');
       const placements = JSON.parse(e.result);
@@ -192,16 +225,16 @@ function validate_(e) {
     return 'answers';
   }
   if (e.type === 'resource_open' || e.type === 'resource_revisit') {
-    if (!(U4_RESOURCES[e.taskId] || []).includes(e.itemId) || e.result !== undefined) throw new Error('資料卡代碼錯誤');
+    if (!(config.resources[e.taskId] || []).includes(e.itemId) || e.result !== undefined) throw new Error('資料卡代碼錯誤');
     return 'activity';
   }
   if (e.type === 'hint') {
-    const sources = e.taskId === 'challenge' ? Object.values(U4_RESOURCES).flat() : (U4_RESOURCES[e.taskId] || []);
-    if (!U4_ITEMS[e.taskId].includes(e.itemId) || !sources.includes(e.result)) throw new Error('提示代碼錯誤');
+    const sources = e.taskId === 'challenge' ? Object.values(config.resources).flat() : (config.resources[e.taskId] || []);
+    if (!config.items[e.taskId].includes(e.itemId) || !sources.includes(e.result)) throw new Error('提示代碼錯誤');
     return 'activity';
   }
-  if (e.type === 'task_complete' && Object.keys(U4_RESOURCES).includes(e.taskId) && e.result === undefined) return 'completion';
+  if (e.type === 'task_complete' && Object.keys(config.resources).includes(e.taskId) && e.result === undefined) return 'completion';
   if (e.type === 'stage_complete' && e.taskId === 'unit' &&
-    (e.stage === 'pre' ? (e.result === 'none' || U4_CONCEPTS.has(e.result)) : e.result === undefined)) return 'completion';
+    (e.stage === 'pre' ? (e.result === 'none' || config.concepts.has(e.result)) : e.result === undefined)) return 'completion';
   throw new Error('事件類型錯誤');
 }

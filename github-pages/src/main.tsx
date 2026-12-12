@@ -12,7 +12,10 @@ import Grade6Unit3 from "../../app/grade6/unit3/page";
 
 const repoBase = "/115social";
 const pathname = window.location.pathname.replace(repoBase, "").replace(/\/$/, "") || "/";
-const Page = pathname.startsWith("/grade6/unit3")
+const Grade6Unit4 = React.lazy(() => import("../../app/grade6/unit4/page"));
+const Page = pathname === "/grade6/unit4"
+  ? Grade6Unit4
+  : pathname.startsWith("/grade6/unit3")
   ? Grade6Unit3
   : pathname.startsWith("/grade6/unit2")
   ? Grade6Unit2
@@ -30,6 +33,6 @@ const Page = pathname.startsWith("/grade6/unit3")
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <Page />
+    <React.Suspense fallback={null}><Page /></React.Suspense>
   </React.StrictMode>,
 );

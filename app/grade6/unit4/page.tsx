@@ -1,0 +1,496 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { CardTool, ChoiceBlock, HintCardLink } from "../../unit4/activities";
+import { challenge, concepts, stations, warmups } from "./content";
+import type { Choice, Clue, Concept, Station } from "./content";
+import { Evidence, InfoGraphic } from "./visuals";
+import { flushEvents, pendingEvents, readDraft, readEvents, saveDraft, saveEvents, syncConfigured, unitStorageEvent } from "./records";
+import type { EventInput, LearningEvent, Mode } from "./records";
+import "../../unit4/unit4.css";
+import "./civics.css";
+
+const modeName = { pre: "課前自主學習", post: "課後自主挑戰" };
+const conceptEntries = Object.entries(concepts) as [Concept, string][];
+
+type WorkProps = {
+  studentKey: string; mode: Mode; events: LearningEvent[];
+  commit: (inputs: EventInput[]) => void;
+};
+type ClueRequest = { id: string };
+
+export default function Grade6Unit4() {
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [seat, setSeat] = useState("");
+  const [studentKey, setStudentKey] = useState("");
+  const [events, setEvents] = useState<LearningEvent[]>([]);
+  const [pending, setPending] = useState(0);
+  const [online, setOnline] = useState(true);
+  const [syncError, setSyncError] = useState(false);
+  const [error, setError] = useState("");
+  const working = useRef<HTMLDivElement>(null);
+  const entry = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const refresh = () => {
+      setOnline(navigator.onLine);
+      if (!studentKey) return;
+      setEvents(readEvents(studentKey));
+      setPending(pendingEvents(studentKey).length);
+    };
+    const retry = () => {
+      refresh();
+      if (syncConfigured && navigator.onLine) void flushEvents().then(() => setSyncError(false)).catch(() => setSyncError(true));
+    };
+    refresh();
+    retry();
+    window.addEventListener(unitStorageEvent, retry);
+    window.addEventListener("storage", refresh);
+    window.addEventListener("online", retry);
+    window.addEventListener("offline", refresh);
+    const timer = window.setInterval(retry, 35_000);
+    return () => {
+      window.removeEventListener(unitStorageEvent, retry);
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("online", retry);
+      window.removeEventListener("offline", refresh);
+      window.clearInterval(timer);
+    };
+  }, [studentKey]);
+
+  function enter(event: FormEvent) {
+    event.preventDefault();
+    const value = seat.trim();
+    if (!/^\d{1,2}$/.test(value) || Number(value) === 0) { setError("請輸入 1 到 99 的座號。"); return; }
+    try {
+      const key = "601-" + value.padStart(2, "0");
+      setEvents(readEvents(key));
+      setPending(pendingEvents(key).length);
+      setStudentKey(key);
+      setError("");
+      requestAnimationFrame(() => working.current?.focus());
+    } catch { setError("這個瀏覽器無法讀取學習紀錄，請檢查網站儲存設定。"); }
+  }
+
+  function commit(inputs: EventInput[]) {
+    if (!mode || !studentKey) return;
+    try { saveEvents(studentKey, mode, inputs); setError(""); }
+    catch { setError("瀏覽器無法保存這次操作，請確認空間和網站儲存設定後再試。"); }
+  }
+
+  return <main className="u4 g6u4">
+    <header className="u4-hero">
+      <div className="u4-wrap u4-hero-inner">
+        <div>
+          <p className="u4-kicker">115 社會自主學習網 · 六年級第四單元</p>
+          <h1>生活中的<br />規範與運作</h1>
+          <p>從校門口到社區議題，找出規範如何保護權益，以及我們怎麼參與公共生活。</p>
+          <a className="u4-button u4-gold" href="#u4-entry">開始學習</a>
+        </div>
+        <img className="u4-picture" src={(process.env.NEXT_PUBLIC_BASE_PATH ?? "") + "/grade6/unit4/civic-life.jpg"}
+          alt="學生在校門口觀察行人穿越道，社區居民一起討論公共問題" width="1200" height="800" fetchPriority="high" />
+      </div>
+    </header>
+
+    <section className="u4-wrap u4-entry" ref={entry} id="u4-entry" aria-labelledby="u4-entry-title">
+      <h2 id="u4-entry-title">選擇學習模式</h2>
+      {!syncConfigured && <p className="g6u4-preview">獨立測試版 · 作答紀錄保存在目前的瀏覽器。</p>}
+      {!studentKey ? <>
+        <div className="u4-modes">
+          <button type="button" className="u4-mode" aria-pressed={mode === "pre"} onClick={() => setMode("pre")}>
+            <b>{modeName.pre}</b><span>先喚起舊知識，再完成三站探索與預習回顧。</span>
+          </button>
+          <button type="button" className="u4-mode" aria-pressed={mode === "post"} onClick={() => setMode("post")}>
+            <b>{modeName.post}</b><span>先獨立檢核，再回看線索、完成新情境和證書。</span>
+          </button>
+        </div>
+        {mode && <form className="u4-seat" onSubmit={enter}>
+          <label htmlFor="u4-seat-number">六年一班座號</label>
+          <input id="u4-seat-number" inputMode="numeric" autoComplete="off" maxLength={2} value={seat}
+            onChange={(event) => setSeat(event.target.value)} placeholder="例如 08" required />
+          <button className="u4-button" type="submit">進入{modeName[mode]}</button>
+        </form>}
+      </> : <div className="u4-identity">
+        <b>六年一班 · {studentKey.slice(-2)} 號</b><span>{mode && modeName[mode]}</span>
+        <span role="status">{!syncConfigured ? "進度保存在這個瀏覽器" : !online ? "離線，紀錄已留在本機" :
+          syncError ? "等待試算表確認，稍後重試" : pending ? `等候同步 ${pending} 筆` : "試算表同步完成"}</span>
+        <button type="button" className="u4-button u4-secondary" onClick={() => {
+          setStudentKey(""); setMode(null); setSeat(""); setError("");
+          requestAnimationFrame(() => entry.current?.scrollIntoView({ block: "start" }));
+        }}>切換模式或座號</button>
+      </div>}
+      <p className="u4-note">課前、課後請使用同一座號。進度可在原瀏覽器接續。{syncConfigured && "座號和學習紀錄會備份到老師的試算表。"}</p>
+    </section>
+    {error && <p className="u4-wrap u4-hint" role="alert">{error}</p>}
+    {mode && studentKey && <div className="u4-wrap u4-work" ref={working} tabIndex={-1}>
+      <LearningFlow key={studentKey + mode} mode={mode} studentKey={studentKey} events={events} commit={commit} />
+    </div>}
+    <footer className="u4-footer">
+      <div className="u4-wrap">115 社會自主學習網 · 生活中的規範與運作</div>
+    </footer>
+  </main>;
+}
+
+function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
+  const current = events.filter(event => event.stage === mode);
+  const records = (id: string) => current.filter(event => event.itemId === id && event.type === "answer");
+  const done = (id: string) => current.some(event => event.taskId === id && event.type === "task_complete");
+  const initialPost = challenge.every(question => records(question.id).length > 0);
+  const warm = warmups.every(question => records(question.id).length > 0);
+  const next = stations.find(station => !done(station.id))?.id;
+  const [stationId, setActive] = useState(next ?? stations[2].id);
+  const [showCorrections, setShowCorrections] = useState(false);
+  const [requestedClue, setRequestedClue] = useState<ClueRequest | null>(null);
+  const station = stations.find(item => item.id === stationId)!;
+  const stageCompletion = current.find(event => event.type === "stage_complete");
+  const allDone = stations.every(item => done(item.id));
+  const reviewKey = studentKey + ":pre:review-open";
+  const [preReviewOpen, setPreReviewOpen] = useState(() => mode === "pre" && readDraft<boolean>(reviewKey, false));
+  const showReview = allDone && (mode === "post" || preReviewOpen || Boolean(stageCompletion));
+  const reviewTitle = useRef<HTMLHeadingElement>(null);
+  const [unclear, setUnclear] = useState(stageCompletion?.result ?? "");
+  const [name, setName] = useState("");
+  const [certificateError, setCertificateError] = useState("");
+  const stationTitle = useRef<HTMLHeadingElement>(null);
+
+  function answer(taskId: string, itemId: string, conceptId: Concept, result: string, correct: boolean): EventInput {
+    return {
+      type: "answer", taskId, itemId, conceptId, result, correct, attempt: records(itemId).length + 1,
+      hintUsed: current.some(event => event.type === "hint" && event.itemId === itemId),
+    };
+  }
+  function answerChoice(taskId: string, choice: Choice, value: number) {
+    commit([answer(taskId, choice.id, choice.concept, String(value), value === choice.answer)]);
+  }
+  function openHintCard(stationId: string, clueId: string, conceptId: Concept) {
+    const seen = current.some(event => event.taskId === stationId && event.itemId === clueId &&
+      (event.type === "resource_open" || event.type === "resource_revisit"));
+    setActive(stationId);
+    setRequestedClue({ id: clueId });
+    commit([{ type: seen ? "resource_revisit" : "resource_open", taskId: stationId, itemId: clueId, conceptId }]);
+  }
+
+  const stationOpen = (mode === "pre" && warm) || (mode === "post" && initialPost);
+  return <>
+    {mode === "pre" && <section className="u4-panel">
+      <h2>先備知識小檢測</h2>
+      <p>用三題回想之前學過的知識。答錯可以看提示再試，這一部分不計分。</p>
+      <div className="u4-choice-grid">
+        {warmups.map(choice => <ChoiceBlock key={choice.id} question={choice} retryFeedback={choice.hint} records={records(choice.id)}
+          onAnswer={value => answerChoice("warmup", choice, value)} />)}
+      </div>
+      {!warm && <p className="u4-note">完成三題即可開始第一站。</p>}
+    </section>}
+    {mode === "post" && <section className="u4-panel" aria-labelledby="u4-quiz">
+      <h2 id="u4-quiz">單元概念挑戰</h2>
+      {!initialPost ? <>
+        <p>先自己完成八題，送出後就能回看資料，再做各站的理解檢核和情境題。</p>
+        <IndependentChallenge studentKey={studentKey} existing={current}
+          submit={(entries) => commit(entries.map(([choice, value]) => answer("challenge", choice.id, choice.concept, String(value), value === choice.answer)))} />
+      </> : <>
+        <p role="status">首次結果已保存。可開始探索，也可以稍後回來修正概念題。</p>
+        <button type="button" className="u4-button u4-secondary" aria-expanded={showCorrections}
+          onClick={() => setShowCorrections(!showCorrections)}>{showCorrections ? "收起概念修正" : "查看與修正概念題"}</button>
+        {showCorrections && <div className="u4-choice-grid">
+          {challenge.map(choice => {
+            const related = stations.find(item => item.clues.some(clue => clue.id === choice.clue))!;
+            const card = related.clues.find(clue => clue.id === choice.clue)!;
+            return <ChoiceBlock key={choice.id} question={choice} records={records(choice.id)}
+              onAnswer={value => answerChoice("challenge", choice, value)}
+              hinted={current.some(event => event.type === "hint" && event.itemId === choice.id)}
+              onHint={() => commit([{ type: "hint", taskId: "challenge", conceptId: choice.concept, itemId: choice.id, result: card.id }])}
+              hintLink={<HintCardLink title={card.title} onOpen={() => openHintCard(related.id, card.id, choice.concept)} />} />;
+          })}
+        </div>}
+      </>}
+    </section>}
+    {stationOpen && <>
+      <nav className="u4-route" aria-label="三站探索任務">
+        {stations.map((item, i) => <button key={item.id} type="button" aria-current={stationId === item.id ? "step" : undefined}
+          disabled={mode === "pre" && !done(item.id) && item.id !== next}
+          onClick={() => { setRequestedClue(null); setActive(item.id); requestAnimationFrame(() => stationTitle.current?.focus()); }}>
+          <span>第 {i + 1} 站</span><b>{item.title}</b>{done(item.id) && <small>已完成</small>}
+        </button>)}
+      </nav>
+      <StationView key={station.id} station={station} titleRef={stationTitle}
+        mode={mode} studentKey={studentKey} events={current} commit={commit} answer={answer}
+        requestedClue={requestedClue}
+        onOpenHintCard={(clueId, conceptId) => openHintCard(station.id, clueId, conceptId)}
+        onNext={mode === "pre" && showReview ? undefined : () => {
+          setRequestedClue(null);
+          const following = stations.slice(stations.indexOf(station) + 1).find(item => !done(item.id)) ??
+            stations.find(item => item.id !== station.id && !done(item.id));
+          if (following) {
+            setActive(following.id);
+            requestAnimationFrame(() => stationTitle.current?.focus());
+          } else {
+            if (mode === "pre") {
+              setPreReviewOpen(true);
+              saveDraft(reviewKey, true);
+            }
+            requestAnimationFrame(() => {
+              reviewTitle.current?.focus({ preventScroll: true });
+              reviewTitle.current?.scrollIntoView({ block: "start" });
+            });
+          }
+        }} />
+    </>}
+    {showReview && <section className="u4-panel u4-review" aria-labelledby="u4-review">
+      <h2 id="u4-review" ref={reviewTitle} tabIndex={-1}>我的{mode === "pre" ? "預習回顧" : "學習回顧"}</h2>
+      {mode === "pre" && !stageCompletion && <div className="u4-actions">
+        <label htmlFor="u4-unclear">我想在課堂再釐清</label>
+        <select id="u4-unclear" value={unclear} onChange={(event) => setUnclear(event.target.value)}>
+          <option value="">請選一項</option>
+          {conceptEntries.map(([id, text]) => <option value={id} key={id}>{text}</option>)}
+          <option value="none">目前沒有特別想追問的概念</option>
+        </select>
+        <button type="button" className="u4-button" disabled={!unclear}
+          onClick={() => commit([{ type: "stage_complete", taskId: "unit", result: unclear,
+            conceptId: unclear !== "none" ? unclear as Concept : undefined }])}>完成課前探索</button>
+      </div>}
+      {(mode === "post" || stageCompletion) && <Review mode={mode} current={current} completion={stageCompletion} />}
+      {mode === "post" && stageCompletion && <div className="u4-certificate">
+        <p className="u4-kicker">115 社會自主學習網</p>
+        <h3>第四單元學習證書</h3>
+        <p>你已完成〈生活中的規範與運作〉的概念挑戰、三站理解檢核與生活情境。</p>
+        <label htmlFor="u4-certificate-name">證書姓名</label>
+        <input id="u4-certificate-name" value={name} maxLength={20} autoComplete="off" onChange={event => setName(event.target.value)} />
+        <button type="button" className="u4-button u4-gold" disabled={!name.trim()} onClick={() => {
+          setCertificateError("");
+          downloadCertificate(name.trim(), stageCompletion).catch(() => setCertificateError("圖片暫時無法產生，請再試一次。"));
+        }}>下載 PNG 圖片證書</button>
+        <small>姓名只用來產生圖片。</small>
+        {certificateError && <p role="alert">{certificateError}</p>}
+      </div>}
+    </section>}
+  </>;
+}
+
+function IndependentChallenge({ studentKey, existing, submit }: {
+  studentKey: string; existing: LearningEvent[]; submit: (answers: [Choice, number][]) => void;
+}) {
+  const draftKey = studentKey + ":post:challenge";
+  const [draft, setDraft] = useState(() => readDraft<Record<string, number>>(draftKey, {}));
+  const values: Record<string, number> = { ...draft };
+  existing.filter(event => event.taskId === "challenge" && event.type === "answer").forEach(event => {
+    if (event.itemId && event.attempt === 1) values[event.itemId] = Number(event.result);
+  });
+  const answered = challenge.filter(choice => Number.isInteger(values[choice.id])).length;
+  return <form onSubmit={(event) => {
+    event.preventDefault();
+    if (answered === challenge.length) submit(challenge.filter(choice => !existing.some(entry =>
+      entry.taskId === "challenge" && entry.itemId === choice.id && entry.type === "answer")).map(choice => [choice, values[choice.id]]));
+  }}>
+    <div className="u4-choice-grid">
+      {challenge.map((choice, i) => <fieldset className="u4-choice" key={choice.id}>
+        <legend>{i + 1}. {choice.text}</legend>
+        <div className="u4-options">
+          {choice.options.map((option, index) => <label key={option} className={values[choice.id] === index ? "u4-selected" : ""}>
+            <input type="radio" name={choice.id} checked={values[choice.id] === index}
+              onChange={() => { const next = { ...values, [choice.id]: index }; setDraft(next); saveDraft(draftKey, next); }} />
+            <b aria-hidden="true">{String.fromCharCode(65 + index)}.</b> {option}
+          </label>)}
+        </div>
+      </fieldset>)}
+    </div>
+    <div className="u4-actions"><button type="submit" className="u4-button" disabled={answered !== challenge.length}>送出首次檢核</button>
+      <span role="status">已選 {answered}／{challenge.length} 題</span></div>
+  </form>;
+}
+
+function StationView({ station, mode, studentKey, events, commit, answer, onNext, titleRef, requestedClue, onOpenHintCard }: WorkProps & {
+  station: Station; answer: (task: string, item: string, concept: Concept, result: string, correct: boolean) => EventInput;
+  onNext?: () => void; titleRef: React.RefObject<HTMLHeadingElement | null>;
+  requestedClue: ClueRequest | null;
+  onOpenHintCard: (clueId: string, conceptId: Concept) => void;
+}) {
+  const clueKey = studentKey + mode + ":clue:" + station.id;
+  const [clueId, setClueId] = useState(() => readDraft(clueKey, ""));
+  const [highlight, setHighlight] = useState("");
+  const focusedRequest = useRef<ClueRequest | null>(null);
+  const evidence = useRef<HTMLElement>(null);
+  const evidenceTitle = useRef<HTMLHeadingElement>(null);
+  const records = (id: string) => events.filter(event => event.itemId === id && event.type === "answer");
+  const required = mode === "pre" ? [station.tool] : [...station.checks, station.scenario];
+  const ready = required.every(item => records(item.id).length > 0);
+  const finished = events.some(event => event.type === "task_complete" && event.taskId === station.id);
+  const hasResource = events.some(event => event.taskId === station.id &&
+    (event.type === "resource_open" || event.type === "resource_revisit"));
+
+  useEffect(() => {
+    if (!requestedClue || !station.clues.some(clue => clue.id === requestedClue.id)) return;
+    setClueId(requestedClue.id);
+    setHighlight(requestedClue.id);
+    saveDraft(clueKey, requestedClue.id);
+  }, [requestedClue, station.clues, clueKey]);
+
+  useEffect(() => {
+    if (!requestedClue || focusedRequest.current === requestedClue ||
+      clueId !== requestedClue.id || highlight !== requestedClue.id || !evidence.current) return;
+    focusedRequest.current = requestedClue;
+    evidenceTitle.current?.focus({ preventScroll: true });
+    evidence.current.scrollIntoView({ block: "start" });
+  }, [requestedClue, clueId, highlight]);
+
+  function openClue(clue: Clue) {
+    const seen = events.some(event => event.taskId === station.id && event.itemId === clue.id &&
+      (event.type === "resource_open" || event.type === "resource_revisit"));
+    commit([{ type: seen ? "resource_revisit" : "resource_open", taskId: station.id, itemId: clue.id, conceptId: clue.concept }]);
+    setClueId(clue.id);
+    if (highlight !== clue.id) setHighlight("");
+    saveDraft(clueKey, clue.id);
+  }
+
+  function hint(itemId: string, conceptId: Concept, target: string) {
+    setHighlight(target);
+    commit([{ type: "hint", taskId: station.id, conceptId, itemId, result: target }]);
+  }
+  const hinted = (itemId: string) => events.some(event => event.type === "hint" && event.itemId === itemId);
+  function hintLink(clueId: string, conceptId: Concept) {
+    const card = station.clues.find(clue => clue.id === clueId);
+    return card && <HintCardLink title={card.title} onOpen={() => onOpenHintCard(card.id, conceptId)} />;
+  }
+  function renderChoice(choice: Choice) {
+    const clue = choice.clue;
+    return <ChoiceBlock key={choice.id} question={choice} records={records(choice.id)}
+      hinted={hinted(choice.id)} onHint={clue ? () => hint(choice.id, choice.concept, clue) : undefined}
+      hintLink={clue ? hintLink(clue, choice.concept) : undefined}
+      onAnswer={value => submitAnswer(choice.id, choice.concept, String(value), value === choice.answer)}>
+      {choice.evidence && <Evidence type={choice.evidence} />}
+    </ChoiceBlock>;
+  }
+  function completionEvents(conceptId: Concept): EventInput[] {
+    const inputs: EventInput[] = [{ type: "task_complete", taskId: station.id, conceptId }];
+    if (mode === "post" && stations.every(item => item.id === station.id ||
+      events.some(event => event.type === "task_complete" && event.taskId === item.id))) {
+      inputs.push({ type: "stage_complete", taskId: "unit" });
+    }
+    return inputs;
+  }
+  function submitAnswer(itemId: string, conceptId: Concept, result: string, correct: boolean) {
+    const inputs = [answer(station.id, itemId, conceptId, result, correct)];
+    if (!finished && required.every(item => item.id === itemId || records(item.id).length > 0)) {
+      inputs.push(...completionEvents(conceptId));
+    }
+    commit(inputs);
+    setHighlight("");
+  }
+  const clue = station.clues.find(item => item.id === clueId);
+  return <section className="u4-panel u4-station" aria-labelledby="u4-station-title">
+    <p className="u4-kicker">遇見問題</p>
+    <h2 id="u4-station-title" ref={titleRef} tabIndex={-1}>{station.title}</h2>
+    <p className="u4-question">{station.question}</p>
+    <h3>尋找線索</h3>
+    <div className="u4-clue-list">
+      {station.clues.map(item => <button key={item.id} type="button"
+        className={highlight === item.id ? "u4-highlight" : ""}
+        aria-pressed={clueId === item.id} onClick={() => openClue(item)}>
+        {item.title}{highlight === item.id && <small> · 相關提示</small>}
+      </button>)}
+    </div>
+    {clue && <article className={"u4-evidence" + (highlight === clue.id ? " u4-evidence-hint" : "")}
+      ref={evidence} aria-labelledby="u4-evidence-title">
+      <div>
+        <h4 ref={evidenceTitle} id="u4-evidence-title" tabIndex={-1}>{clue.title}</h4>
+        {highlight === clue.id && <small className="u4-evidence-label">相關提示</small>}
+        <ul>{clue.facts.map(fact => <li key={fact}>{fact}</li>)}</ul>
+      </div>
+      <InfoGraphic clue={clue} />
+    </article>}
+    {mode === "pre" && (hasResource ? <>
+      <h3>整理概念</h3>
+      <p className="u4-note">先送出一次配置，再決定要看提示修正，或繼續學習。</p>
+      <CardTool tool={station.tool} recordKey={studentKey + mode + station.tool.id}
+        records={records(station.tool.id)} loadDraft={readDraft} persistDraft={saveDraft}
+        cardHints={Object.fromEntries(station.clues.map(clue => [clue.id, { hint: station.tool.hint }]))}
+        hintLink={target => hintLink(target, station.tool.concept)}
+        onHint={target => hint(station.tool.id, station.tool.concept, target)}
+        onCheck={(placement, correct) => submitAnswer(station.tool.id, station.tool.concept, JSON.stringify(placement), correct)} />
+    </> : <p className="u4-note">先開啟至少一張線索卡，就能開始操作。</p>)}
+    {mode === "post" && <section className="u4-subsection" aria-labelledby="u4-check-title">
+      <h3 id="u4-check-title">檢查理解 · 3 題</h3>
+      <p className="u4-note">先試著作答。需要時可以展開提示，再送出修正。</p>
+      <div className="u4-choice-grid g6u4-checks">{station.checks.map(renderChoice)}</div>
+    </section>}
+    {mode === "post" && <section className="u4-subsection" aria-labelledby="u4-scenario-title">
+      <h3 id="u4-scenario-title">新情境應用</h3>
+      {renderChoice(station.scenario)}
+    </section>}
+    {(finished || ready) && <div className="u4-actions"><b>這一站已完成</b>
+      {onNext && <button type="button" className="u4-button" onClick={() => {
+        if (!finished) commit(completionEvents(required.at(-1)!.concept));
+        onNext();
+      }}>繼續學習</button>}
+    </div>}
+  </section>;
+}
+
+function Review({ mode, current, completion }: {
+  mode: Mode; current: LearningEvent[]; completion?: LearningEvent;
+}) {
+  const checks = [...challenge, ...stations.flatMap(station => [...station.checks, station.scenario])];
+  const latest = checks.map(choice => ({ choice, record: current.filter(event =>
+    event.type === "answer" && event.itemId === choice.id).at(-1) }));
+  const passed = conceptEntries.filter(([concept]) => latest.filter(item => item.choice.concept === concept)
+    .every(item => item.record?.correct)).map(([, label]) => label);
+  const needs = conceptEntries.filter(([concept]) => latest.some(item => item.choice.concept === concept &&
+    item.record && !item.record.correct)).map(([, label]) => label);
+  const tools = stations.map(station => station.tool).filter(tool =>
+    current.some(event => event.type === "answer" && event.itemId === tool.id)).map(tool => tool.title);
+  const hints = current.filter(event => event.type === "hint");
+  const scenarios = stations.map(station => ({ station, record: current.filter(event =>
+    event.type === "answer" && event.itemId === station.scenario.id).at(-1) }));
+  return <>
+    <p>已完成 {stations.filter(station => current.some(event => event.type === "task_complete" && event.taskId === station.id)).length} 站探索。</p>
+    {mode === "pre" && tools.length > 0 && <p>操作過的探究工具：{[...new Set(tools)].join("、")}。</p>}
+    <p>提示使用 {hints.length} 次。</p>
+    {mode === "pre" && completion && <p>我想在課堂再釐清：{completion.conceptId ? concepts[completion.conceptId] : "目前沒有特別想追問的概念"}。帶著你的觀察和問題去上課吧！</p>}
+    {mode === "post" && <>
+      <div className="u4-review-grid">
+        <div><h3>檢核通過的概念</h3><p>{passed.length ? passed.join("、") : "完成修正後，這裡會更新。"}</p></div>
+        <div><h3>還需要加強的概念</h3><p>{needs.length ? needs.join("、") : "目前作答的概念題皆已通過。"}</p></div>
+      </div>
+      <p>新情境中還可以練習：{scenarios.some(item => item.record && !item.record.correct)
+        ? scenarios.filter(item => item.record && !item.record.correct).map(item => item.station.title).join("、")
+        : "三站的新情境題目前皆已通過。"}</p>
+    </>}
+  </>;
+}
+
+async function downloadCertificate(name: string, completion: LearningEvent) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1600;
+  canvas.height = 1100;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas is unavailable");
+  context.fillStyle = "#fffaf0";
+  context.fillRect(0, 0, 1600, 1100);
+  context.strokeStyle = "#115b51";
+  context.lineWidth = 28;
+  context.strokeRect(35, 35, 1530, 1030);
+  context.strokeStyle = "#d9a844";
+  context.lineWidth = 5;
+  context.strokeRect(70, 70, 1460, 960);
+  context.textAlign = "center";
+  const line = (text: string, y: number, size: number, color: string, weight = 600) => {
+    context.fillStyle = color;
+    context.font = `${weight} ${size}px sans-serif`;
+    context.fillText(text, 800, y, 1320);
+  };
+  line("115 社會自主學習網・六年級", 188, 40, "#115b51");
+  line("第四單元學習證書", 320, 82, "#083344", 900);
+  line(name, 510, 78, "#083344", 900);
+  line("完成〈生活中的規範與運作〉自主挑戰", 655, 44, "#115b51");
+  line("用證據理解生活規範、權利義務與公民參與", 742, 36, "#314849");
+  line("完成日期 " + new Intl.DateTimeFormat("zh-TW", { dateStyle: "long", timeZone: "Asia/Taipei" }).format(new Date(completion.at)), 859, 32, "#314849");
+  line("證書編號 G6U4-" + completion.id.slice(0, 12).toUpperCase(), 922, 26, "#314849");
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((image) =>
+    image ? resolve(image) : reject(new Error("PNG generation failed")), "image/png"));
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "六年級第四單元學習證書.png";
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

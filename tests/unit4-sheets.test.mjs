@@ -5,6 +5,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
 import { challenge, concepts, names, stations, warmups } from "../app/unit4/content.ts";
+import * as grade6 from "../app/grade6/unit4/content.ts";
 
 const code = readFileSync(new URL("../google-apps-script/unit4/Code.gs", import.meta.url), "utf8");
 const htmlOutput = (html) => ({ html, setXFrameOptionsMode() { return this; } });
@@ -88,6 +89,45 @@ function event(fields) {
   };
 }
 
+test("六年級三站各三題，兩個年級的第四單元可寫入同一份試算表", () => {
+  const { context, sheets } = scriptMock();
+  const answer = (fields) => event({ unitId: "G6U4", studentKey: "601-99", type: "answer",
+    result: "0", attempt: 1, correct: false, hintUsed: false, ...fields });
+  assert.equal(grade6.warmups.length, 3);
+  assert.equal(grade6.challenge.length, 8);
+  assert.equal(grade6.stations.length, 3);
+  const events = [event({ type: "answer", itemId: "L1", result: "1", attempt: 1, correct: true, hintUsed: false }),
+    ...grade6.warmups.map(q => answer({ taskId: "warmup", itemId: q.id, conceptId: q.concept })),
+    ...grade6.challenge.map(q => answer({ stage: "post", taskId: "challenge", itemId: q.id, conceptId: q.concept }))];
+  for (const station of grade6.stations) {
+    assert.equal(station.clues.length, 3);
+    assert.equal(station.checks.length, 3);
+    for (const slot of station.tool.slots) assert.equal(station.tool.cards.filter(card => card.slot === slot.id).length, slot.count);
+    const entries = [...station.checks, station.scenario];
+    for (const q of entries) {
+      assert.ok(q.options[q.answer] && new Set(q.options).size === q.options.length);
+      assert.ok(station.clues.some(clue => clue.id === q.clue));
+      events.push(answer({ stage: "post", taskId: station.id, itemId: q.id, conceptId: q.concept }));
+    }
+    events.push(answer({ taskId: station.id, itemId: station.tool.id, conceptId: station.tool.concept,
+      result: JSON.stringify(Object.fromEntries(station.tool.cards.map(card => [card.id, card.slot]))) }));
+  }
+  const first = events.find(e => e.itemId === "R1");
+  events.push(answer({ stage: "post", taskId: first.taskId, itemId: first.itemId, conceptId: first.conceptId,
+    result: "1", attempt: 2, correct: true, hintUsed: true }));
+  for (const batch of [events.slice(0, 20), events.slice(20)]) {
+    for (let i = 0; i < 2; i++) assert.equal(context.persist_({ version: 1, events: batch }).length, batch.length);
+  }
+  const rows = sheets.get("U4_作答紀錄").rows.slice(1);
+  assert.equal(rows.length, events.length);
+  assert.deepEqual(rows[0].slice(2, 4), ["G5U4", "501-99"]);
+  assert.ok(rows.slice(1).every(row => row[2] === "G6U4" && row[3] === "601-99"));
+  assert.deepEqual(rows.filter(row => row[9] === "R1").map(row => row.slice(11, 15)),
+    [["0", false, 1, false], ["1", true, 2, true]]);
+  assert.throws(() => context.validate_({ ...first, studentKey: "501-99" }), /事件欄位錯誤/);
+  assert.throws(() => context.validate_({ ...first, stage: "pre" }), /任務階段不符/);
+});
+
 test("第四單元回讀三個分頁再確認，重送同一批不增加資料列", () => {
   const { context, sheets } = scriptMock();
   const events = [
@@ -154,17 +194,23 @@ test("本機佇列保留離線及回執不完整的事件，收到相符回執�
     } },
   });
   vm.runInContext(script, context);
-  context.saveEvents("501-99", "pre", [{ type: "resource_open", taskId: "land", itemId: "profile" }]);
-  await context.flushEvents();
+  const repository = vm.runInContext("({ saveEvents, flushEvents, pendingEvents, readEvents })", context);
+  const preview = vm.runInContext('createUnitRecords("G6U4", "", "G6U4-preview")', context);
+  const production = vm.runInContext('createUnitRecords("G6U4", syncEndpoint)', context);
+  preview.saveEvents("601-99", "pre", [{ type: "resource_open", taskId: "rules", itemId: "morality" }]);
+  assert.equal(preview.pendingEvents("601-99").length, 1);
+  assert.equal(production.pendingEvents("601-99").length, 0);
+  repository.saveEvents("501-99", "pre", [{ type: "resource_open", taskId: "land", itemId: "profile" }]);
+  await repository.flushEvents();
   assert.equal(posts.length, 0);
-  assert.equal(context.pendingEvents("501-99").length, 1);
+  assert.equal(repository.pendingEvents("501-99").length, 1);
   navigator.onLine = true;
-  await assert.rejects(context.flushEvents(), /回執/);
-  assert.equal(context.pendingEvents("501-99").length, 1);
+  await assert.rejects(repository.flushEvents(), /回執/);
+  assert.equal(repository.pendingEvents("501-99").length, 1);
   fail = false;
-  await context.flushEvents();
+  await repository.flushEvents();
   assert.deepEqual(posts[0], posts[1]);
-  assert.equal(context.pendingEvents("501-99").length, 0);
-  assert.equal(context.readEvents("501-99").length, 1);
-  assert.equal(context.readEvents("501-98").length, 0);
+  assert.equal(repository.pendingEvents("501-99").length, 0);
+  assert.equal(repository.readEvents("501-99").length, 1);
+  assert.equal(repository.readEvents("501-98").length, 0);
 });
