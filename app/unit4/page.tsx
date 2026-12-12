@@ -15,7 +15,7 @@ const preChecks = stations.flatMap((station) => station.checks);
 
 type WorkProps = {
   studentKey: string; mode: Mode; events: LearningEvent[];
-  commit: (inputs: EventInput[]) => void;
+  commit: (inputs: EventInput[]) => boolean;
 };
 type ClueRequest = { id: string };
 
@@ -73,9 +73,15 @@ export default function Unit4() {
   }
 
   function commit(inputs: EventInput[]) {
-    if (!mode || !studentKey) return;
-    try { saveEvents(studentKey, mode, inputs); setError(""); }
-    catch { setError("瀏覽器無法保存這次操作，請確認空間和網站儲存設定後再試。"); }
+    if (!mode || !studentKey) return false;
+    try {
+      saveEvents(studentKey, mode, inputs);
+      setError("");
+      return true;
+    } catch {
+      setError("瀏覽器無法保存這次操作，請確認空間和網站儲存設定後再試。");
+      return false;
+    }
   }
 
   return <main className="u4">
@@ -140,6 +146,9 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
   const [showCorrections, setShowCorrections] = useState(false);
   const [requestedClue, setRequestedClue] = useState<ClueRequest | null>(null);
   const station = stations.find(item => item.id === stationId)!;
+  const laterStations = stations.slice(stations.indexOf(station) + 1);
+  const following = mode === "pre" ? laterStations[0] :
+    laterStations.find(item => !done(item.id)) ?? stations.find(item => item.id !== station.id && !done(item.id));
   const stageCompletion = current.find(event => event.type === "stage_complete");
   const allDone = stations.every(item => done(item.id));
   const reviewKey = studentKey + ":pre:review-open";
@@ -214,10 +223,8 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
         mode={mode} studentKey={studentKey} events={current} commit={commit} answer={answer}
         requestedClue={requestedClue}
         onOpenHintCard={(clueId, conceptId) => openHintCard(station.id, clueId, conceptId)}
-        onNext={mode === "pre" && showReview ? undefined : () => {
+        onNext={mode === "pre" && !following && showReview ? undefined : () => {
           setRequestedClue(null);
-          const following = stations.slice(stations.indexOf(station) + 1).find(item => !done(item.id)) ??
-            stations.find(item => item.id !== station.id && !done(item.id));
           if (following) {
             setActive(following.id);
             requestAnimationFrame(() => stationTitle.current?.focus());
@@ -314,7 +321,8 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
   const required = mode === "pre"
     ? [...station.tools, ...(isCoast ? names : [])]
     : [...station.checks, station.post];
-  const ready = required.every(item => records(item.id).length > 0);
+  const submitted = required.filter(item => records(item.id).length > 0).length;
+  const ready = submitted === required.length;
   const finished = events.some(event => event.type === "task_complete" && event.taskId === station.id);
   const hasResource = events.some(event => event.taskId === station.id &&
     (event.type === "resource_open" || event.type === "resource_revisit"));
@@ -428,9 +436,12 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
       {renderChoice(station.post, isCoast ?
         <Picture art="coast-scenario" alt="新海岸情境示意。長條沙洲內側是平靜淺水區，外側有明顯浪花。" /> : undefined)}
     </section>}
+    {mode === "pre" && hasResource && !finished && !ready && <p className="u4-note" role="status">
+      已送出 {submitted}／{required.length} 項整理。送出本站所有項目後，就能繼續學習。
+    </p>}
     {(finished || ready) && <div className="u4-actions"><b>這一站已完成</b>
       {onNext && <button type="button" className="u4-button" onClick={() => {
-        if (!finished) commit(completionEvents(required.at(-1)!.concept));
+        if (!finished && !commit(completionEvents(required.at(-1)!.concept))) return;
         onNext();
       }}>繼續學習</button>}
     </div>}
