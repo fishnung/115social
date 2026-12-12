@@ -34,7 +34,7 @@ test("課程規格和實際題庫一致，課前與課後涵蓋相同的八個�
   assert.ok(choices.every(({ options, answer }) => options[answer] && new Set(options).size === options.length));
 });
 
-function scriptMock() {
+function scriptMock(script = code) {
   const sheets = new Map();
   const spreadsheet = {
     getId: () => "unit-four-test",
@@ -77,7 +77,7 @@ function scriptMock() {
     Utilities: { DigestAlgorithm: {}, Charset: {}, computeDigest: (_, data) => [...createHash("sha256").update(data).digest()] },
     HtmlService: { createHtmlOutput: htmlOutput, XFrameOptionsMode: { ALLOWALL: "ALLOWALL" } },
   });
-  vm.runInContext(code, context);
+  vm.runInContext(script, context);
   context.setup();
   return { context, sheets };
 }
@@ -89,43 +89,68 @@ function event(fields) {
   };
 }
 
-test("六年級三站各三題，兩個年級的第四單元可寫入同一份試算表", () => {
+test("原共用指令碼仍接受舊測試版的六年級紀錄", () => {
   const { context, sheets } = scriptMock();
-  const answer = (fields) => event({ unitId: "G6U4", studentKey: "601-99", type: "answer",
-    result: "0", attempt: 1, correct: false, hintUsed: false, ...fields });
-  assert.equal(grade6.warmups.length, 3);
-  assert.equal(grade6.challenge.length, 8);
-  assert.equal(grade6.stations.length, 3);
-  const events = [event({ type: "answer", itemId: "L1", result: "1", attempt: 1, correct: true, hintUsed: false }),
-    ...grade6.warmups.map(q => answer({ taskId: "warmup", itemId: q.id, conceptId: q.concept })),
-    ...grade6.challenge.map(q => answer({ stage: "post", taskId: "challenge", itemId: q.id, conceptId: q.concept }))];
-  for (const station of grade6.stations) {
-    assert.equal(station.clues.length, 3);
-    assert.equal(station.checks.length, 3);
-    for (const slot of station.tool.slots) assert.equal(station.tool.cards.filter(card => card.slot === slot.id).length, slot.count);
-    const entries = [...station.checks, station.scenario];
-    for (const q of entries) {
-      assert.ok(q.options[q.answer] && new Set(q.options).size === q.options.length);
-      assert.ok(station.clues.some(clue => clue.id === q.clue));
-      events.push(answer({ stage: "post", taskId: station.id, itemId: q.id, conceptId: q.concept }));
-    }
-    events.push(answer({ taskId: station.id, itemId: station.tool.id, conceptId: station.tool.concept,
-      result: JSON.stringify(Object.fromEntries(station.tool.cards.map(card => [card.id, card.slot]))) }));
-  }
-  const first = events.find(e => e.itemId === "R1");
-  events.push(answer({ stage: "post", taskId: first.taskId, itemId: first.itemId, conceptId: first.conceptId,
+  const events = [
+    event({ type: "answer", itemId: "L1", result: "1", attempt: 1, correct: true, hintUsed: false }),
+    event({ unitId: "G6U4", studentKey: "601-99", stage: "post", taskId: "rules", conceptId: "norms",
+      type: "answer", itemId: "R1", result: "0", attempt: 1, correct: false, hintUsed: false }),
+  ];
+  context.persist_({ version: 1, events });
+  const stored = sheets.get("U4_作答紀錄").rows.slice(1);
+  assert.deepEqual(stored.map(row => row.slice(2, 4)), [["G5U4", "501-99"], ["G6U4", "601-99"]]);
+});
+
+test("六年級四站、十二題與專用接收程式一致", () => {
+  const script = readFileSync(new URL("../google-apps-script/grade6-unit4/Code.gs", import.meta.url), "utf8");
+  const { context, sheets } = scriptMock(script);
+  const entry = (fields) => event({ unitId: "G6U4", studentKey: "601-99", stage: "pre", ...fields });
+  const answer = (fields) => entry({ type: "answer", result: "0", attempt: 1, correct: false, hintUsed: false, ...fields });
+  assert.equal(grade6.core.length, 8);
+  assert.equal(grade6.scenario.length, 4);
+  assert.deepEqual(grade6.stations.map(s => s.tools.length), [1, 2, 1, 1]);
+  const questions = [...grade6.core, ...grade6.scenario];
+  assert.equal(new Set(questions.map(q => q.id)).size, 12);
+  const events = grade6.stations.flatMap(station => {
+    assert.equal(station.cards.length, 3);
+    assert.ok(station.cards.every(card => card.prompt && card.reference));
+    assert.equal(grade6.core.filter(q => q.concept === station.id).length, 2);
+    assert.equal(grade6.scenario.filter(q => q.concept === station.id).length, 1);
+    return station.tools.map(tool => {
+      const assigned = tool.words.filter(word => word.target);
+      assert.ok(assigned.every(word => tool.slots.some(slot => slot.id === word.target)));
+      assert.ok(tool.words.every(word => station.cards.some(card => card.id === word.source)));
+      return answer({ taskId: station.id, conceptId: station.id, itemId: tool.id, correct: true,
+        result: JSON.stringify(Object.fromEntries(assigned.map(word => [word.id, word.target]))) });
+    });
+  });
+  assert.equal(grade6.stations[1].tools[1].words.length, 6);
+  events.push(...questions.map(q => {
+    assert.equal(new Set(q.options).size, 3);
+    assert.ok(q.options[q.answer]);
+    assert.ok(q.misconceptions.every((text, index) => Boolean(text) === (index !== q.answer)));
+    assert.ok(grade6.stations.find(station => station.id === q.concept).cards.some(card => card.id === q.card));
+    return answer({ stage: "post", taskId: q.id.startsWith("K") ? "core" : "scenario", itemId: q.id, conceptId: q.concept });
+  }));
+  events.push(answer({ stage: "post", taskId: "core", itemId: "K1", conceptId: "norms",
     result: "1", attempt: 2, correct: true, hintUsed: true }));
-  for (const batch of [events.slice(0, 20), events.slice(20)]) {
+  for (const batch of [events, [
+    entry({ type: "resource_open", taskId: "norms", itemId: "law", conceptId: "norms" }),
+    entry({ type: "hint", taskId: "norms", itemId: "ref-law", result: "law", conceptId: "norms" }),
+    entry({ type: "hint", taskId: "norms", itemId: "norms-venn.n3.2", result: "law", conceptId: "norms" }),
+    entry({ type: "hint", stage: "post", taskId: "core", itemId: "K1", result: "law", conceptId: "norms" }),
+    entry({ type: "task_complete", taskId: "norms", conceptId: "norms" }),
+    entry({ type: "stage_complete", stage: "post", taskId: "unit", conceptId: undefined }),
+  ]]) {
     for (let i = 0; i < 2; i++) assert.equal(context.persist_({ version: 1, events: batch }).length, batch.length);
   }
-  const rows = sheets.get("U4_作答紀錄").rows.slice(1);
+  const rows = sheets.get("G6U4_作答紀錄").rows.slice(1);
   assert.equal(rows.length, events.length);
-  assert.deepEqual(rows[0].slice(2, 4), ["G5U4", "501-99"]);
-  assert.ok(rows.slice(1).every(row => row[2] === "G6U4" && row[3] === "601-99"));
-  assert.deepEqual(rows.filter(row => row[9] === "R1").map(row => row.slice(11, 15)),
+  assert.ok(rows.every(row => row[2] === "G6U4" && row[3] === "601-99"));
+  assert.deepEqual(rows.filter(row => row[9] === "K1").map(row => row.slice(11, 15)),
     [["0", false, 1, false], ["1", true, 2, true]]);
-  assert.throws(() => context.validate_({ ...first, studentKey: "501-99" }), /事件欄位錯誤/);
-  assert.throws(() => context.validate_({ ...first, stage: "pre" }), /任務階段不符/);
+  assert.throws(() => context.validate_({ ...events[0], studentKey: "501-99" }), /事件欄位錯誤/);
+  assert.throws(() => context.validate_({ ...events[0], stage: "post" }), /題目或操作代碼錯誤/);
 });
 
 test("第四單元回讀三個分頁再確認，重送同一批不增加資料列", () => {

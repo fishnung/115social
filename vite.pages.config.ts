@@ -19,7 +19,7 @@ export default defineConfig({
   },
   define: {
     "process.env.NEXT_PUBLIC_BASE_PATH": JSON.stringify("/115social"),
-    "process.env.NEXT_PUBLIC_G6U4_SHEETS_SYNC": JSON.stringify(process.env.NEXT_PUBLIC_G6U4_SHEETS_SYNC ?? ""),
+    "process.env.NEXT_PUBLIC_G6U4_SHEETS_ENDPOINT": JSON.stringify(process.env.NEXT_PUBLIC_G6U4_SHEETS_ENDPOINT ?? ""),
   },
   plugins: [
     react(),
