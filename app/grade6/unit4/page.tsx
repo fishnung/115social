@@ -455,11 +455,14 @@ function Challenge({ studentKey, events, commit }: WorkProps) {
 
 function Certificate({ studentKey, completion, mode, summary }: { studentKey: string; completion: LearningEvent; mode: Mode; summary: string }) {
   const [error, setError] = useState("");
+  const [image, setImage] = useState<{ url: string; summary: string }>();
   const title = mode === "pre" ? "自主探索完成證書" : "概念挑戰完成證書";
   const date = new Intl.DateTimeFormat("zh-TW", { dateStyle: "long", timeZone: "Asia/Taipei" }).format(new Date(completion.at));
   const number = "G6U4-" + completion.id.slice(0, 8).toUpperCase();
+  const imageUrl = image?.url;
+  useEffect(() => () => { if (imageUrl) URL.revokeObjectURL(imageUrl); }, [imageUrl]);
 
-  async function download() {
+  function prepareImage() {
     setError("");
     const canvas = document.createElement("canvas");
     canvas.width = 1600;
@@ -489,21 +492,17 @@ function Certificate({ studentKey, completion, mode, summary }: { studentKey: st
     line("證書編號 " + number, 915, 27);
     canvas.toBlob(blob => {
       if (!blob) { setError("圖片暫時無法產生，請再試一次。"); return; }
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = title + "-" + studentKey + ".png";
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setImage({ url: URL.createObjectURL(blob), summary });
     }, "image/png");
   }
 
   return <div className="u4-certificate">
     <h3>{title}</h3><p>〈生活中的規範與運作〉</p>
     <p>{studentKey} · {date}</p><p>{summary}</p>
-    <button type="button" className="u4-button u4-gold" onClick={download}>下載 PNG 圖片證書</button>
+    {image && image.summary === summary ? <>
+      <img className="civ-certificate-image" src={image.url} alt={title + "預覽"} width="1600" height="1100" />
+      <a className="u4-button u4-gold" href={image.url} download={title + "-" + studentKey + ".png"}>下載 PNG 圖片證書</a>
+    </> : <button type="button" className="u4-button u4-gold" onClick={prepareImage}>產生 PNG 圖片證書</button>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }
