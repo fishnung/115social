@@ -137,8 +137,6 @@
 .u4-certificate { margin: 25px auto 0; padding: 20px; max-width: 600px; border: 3px double #ab7917; border-radius: 17px; background: #fffaed; text-align: center; display: grid; gap: 10px; }
 .u4-certificate h3, .u4-certificate p { margin: 0; }
 .u4-footer { padding: 25px 0; background: var(--u4-forest); color: white; }
-.u4-footer .u4-wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
-.u4-footer a { color: #ffe2a4; }
 @media(max-width: 680px) {
   .u4-wrap { width: calc(100% - 26px); }
   .u4-hero-inner, .u4-modes, .u4-choice-grid, .u4-review-grid, .u4-evidence:has(.u4-picture,.u4-schematic) { grid-template-columns: 1fr; }

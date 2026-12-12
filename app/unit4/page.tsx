@@ -124,9 +124,7 @@ export default function Unit4() {
       <LearningFlow key={studentKey + mode} mode={mode} studentKey={studentKey} events={events} commit={commit} />
     </div>}
     <footer className="u4-footer">
-      <div className="u4-wrap">115 社會自主學習網 · 土地的利用與變遷
-        <a href="https://fishnung.github.io/social-tool/#library">探究工具箱</a>
-      </div>
+      <div className="u4-wrap">115 社會自主學習網 · 土地的利用與變遷</div>
     </footer>
   </main>;
 }
