@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import { CardTool, ChoiceBlock, EastCoastComparison, HintCardLink, Picture, TerrainDiagram } from "./activities";
 import { challenge, concepts, names, stations, warmups } from "./content";
 import type { Choice, Clue, Concept, Station, Tool } from "./content";
@@ -12,12 +12,29 @@ import "./unit4.css";
 const modeName = { pre: "課前自主學習", post: "課後自主挑戰" };
 const conceptEntries = Object.entries(concepts) as [Concept, string][];
 const preChecks = stations.flatMap((station) => station.checks);
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+const landscape = `url(${basePath}/unit4/hero.jpg)`;
 
 type WorkProps = {
   studentKey: string; mode: Mode; events: LearningEvent[];
   commit: (inputs: EventInput[]) => boolean;
 };
 type ClueRequest = { id: string };
+
+function learningProgress(events: LearningEvent[], mode: Mode | null) {
+  const current = events.filter(event => event.stage === mode);
+  const answered = new Set(current.filter(event => event.type === "answer").map(event => event.itemId));
+  const completed = new Set(current.filter(event => event.type === "task_complete").map(event => event.taskId));
+  const stationCount = stations.filter(station => completed.has(station.id)).length;
+  const stageCompletion = current.find(event => event.type === "stage_complete");
+  const checkpoint = mode === "post" ? challenge : warmups;
+  const checkpointProgress = checkpoint.filter(item => answered.has(item.id)).length / checkpoint.length;
+  const checkpointDone = checkpointProgress === 1;
+  const certificateReady = mode === "post" && checkpointDone && stationCount === stations.length && Boolean(stageCompletion);
+  const steps = 1 + stations.length + Number(mode === "pre");
+  const finished = checkpointProgress + stationCount + Number(mode === "pre" && Boolean(stageCompletion));
+  return { current, completed, stageCompletion, checkpointDone, certificateReady, percentage: Math.floor(100 * finished / steps) };
+}
 
 export default function Unit4() {
   const [mode, setMode] = useState<Mode | null>(null);
@@ -30,6 +47,7 @@ export default function Unit4() {
   const [error, setError] = useState("");
   const working = useRef<HTMLDivElement>(null);
   const entry = useRef<HTMLElement>(null);
+  const progress = learningProgress(events, mode);
 
   useEffect(() => {
     const refresh = () => {
@@ -84,20 +102,34 @@ export default function Unit4() {
     }
   }
 
-  return <main className="u4">
-    <header className="u4-hero">
-      <div className="u4-wrap u4-hero-inner">
-        <div>
-          <p className="u4-kicker">115 社會自主學習網 · 五年級第四單元</p>
-          <h1>土地的利用<br />與變遷</h1>
-          <p>沿著河流走向海岸，找出地形如何影響生活，以及人們的選擇怎麼改變土地。</p>
-          <a className="u4-button u4-gold" href="#u4-entry">開始學習</a>
+  return <main className="u4" style={{ "--u4-landscape": landscape } as CSSProperties}>
+    <nav className="u4-topbar" aria-label="第四單元導覽">
+      <div className="u4-wrap u4-topbar-inner">
+        <div className="u4-tabs">
+          <a href={`${basePath}/courses/`}>課程入口</a>
+          {studentKey && <a href="#u4-missions">任務地圖</a>}
+          {studentKey && progress.certificateReady && <a href="#u4-finish">結業站</a>}
         </div>
-        <Picture art="hero" eager alt="河流從山地流向台地、埤塘、平原與海岸的教學插畫" />
+        {studentKey && mode && <div className="u4-progress" role="progressbar" aria-label={`${modeName[mode]}探索進度`}
+          aria-valuenow={progress.percentage} aria-valuemin={0} aria-valuemax={100}>
+          <span>探索進度</span><b>{progress.percentage}%</b>
+          <span className="u4-progress-track" aria-hidden="true"><span style={{ width: `${progress.percentage}%` }} /></span>
+        </div>}
+      </div>
+    </nav>
+    <header className="u4-hero">
+      <Picture art="hero" eager alt="河流從山地流向台地、埤塘、平原與海岸的教學插畫" />
+      <div className="u4-wrap u4-hero-inner">
+        <p className="u4-kicker">115 社會自主學習網 · 五年級第四單元</p>
+        <h1>土地的利用<span>與變遷</span></h1>
+        <p>沿著河流走向海岸，找出地形如何影響生活，以及人們的選擇怎麼改變土地。</p>
+        <a className="u4-button u4-gold" href={studentKey ? "#u4-missions" : "#u4-entry"}>
+          {studentKey ? "前往任務地圖" : "開始學習"}<span aria-hidden="true">↓</span>
+        </a>
       </div>
     </header>
 
-    <section className="u4-wrap u4-entry" ref={entry} id="u4-entry" aria-labelledby="u4-entry-title">
+    <section className="u4-wrap u4-entry" ref={entry} id="u4-entry" aria-labelledby="u4-entry-title" tabIndex={-1}>
       <h2 id="u4-entry-title">選擇學習模式</h2>
       {!studentKey ? <>
         <div className="u4-modes">
@@ -127,7 +159,7 @@ export default function Unit4() {
     </section>
     {error && <p className="u4-wrap u4-hint" role="alert">{error}</p>}
     {mode && studentKey && <div className="u4-wrap u4-work" ref={working} tabIndex={-1}>
-      <LearningFlow key={studentKey + mode} mode={mode} studentKey={studentKey} events={events} commit={commit} />
+      <LearningFlow key={studentKey + mode} mode={mode} studentKey={studentKey} events={events} commit={commit} progress={progress} />
     </div>}
     <footer className="u4-footer">
       <div className="u4-wrap">115 社會自主學習網 · 土地的利用與變遷</div>
@@ -135,12 +167,10 @@ export default function Unit4() {
   </main>;
 }
 
-function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
-  const current = events.filter(event => event.stage === mode);
+function LearningFlow({ mode, studentKey, events, commit, progress }: WorkProps & { progress: ReturnType<typeof learningProgress> }) {
+  const { current, completed, stageCompletion, checkpointDone, certificateReady } = progress;
   const records = (id: string) => current.filter(event => event.itemId === id && event.type === "answer");
-  const done = (id: string) => current.some(event => event.taskId === id && event.type === "task_complete");
-  const initialPost = challenge.every(question => records(question.id).length > 0);
-  const warm = warmups.every(question => records(question.id).length > 0);
+  const done = (id: string) => completed.has(id);
   const next = stations.find(station => !done(station.id))?.id;
   const [stationId, setActive] = useState(next ?? stations[2].id);
   const [showCorrections, setShowCorrections] = useState(false);
@@ -149,7 +179,6 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
   const laterStations = stations.slice(stations.indexOf(station) + 1);
   const following = mode === "pre" ? laterStations[0] :
     laterStations.find(item => !done(item.id)) ?? stations.find(item => item.id !== station.id && !done(item.id));
-  const stageCompletion = current.find(event => event.type === "stage_complete");
   const allDone = stations.every(item => done(item.id));
   const reviewKey = studentKey + ":pre:review-open";
   const [preReviewOpen, setPreReviewOpen] = useState(() => mode === "pre" && readDraft<boolean>(reviewKey, false));
@@ -159,6 +188,15 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
   const [name, setName] = useState("");
   const [certificateError, setCertificateError] = useState("");
   const stationTitle = useRef<HTMLHeadingElement>(null);
+
+  function goToStation(id: Station["id"]) {
+    setRequestedClue(null);
+    setActive(id);
+    requestAnimationFrame(() => {
+      stationTitle.current?.focus({ preventScroll: true });
+      stationTitle.current?.scrollIntoView({ block: "start" });
+    });
+  }
 
   function answer(taskId: string, itemId: string, conceptId: Concept, result: string, correct: boolean): EventInput {
     return {
@@ -177,27 +215,52 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
     commit([{ type: seen ? "resource_revisit" : "resource_open", taskId: stationId, itemId: clueId, conceptId }]);
   }
 
-  const stationOpen = (mode === "pre" && warm) || (mode === "post" && initialPost);
+  const checkpointTitle = mode === "pre" ? "先備知識小檢測" : "單元概念挑戰";
   return <>
-    {mode === "pre" && <section className="u4-panel">
-      <h2>先備知識小檢測</h2>
+    <section className="u4-panel u4-missions" id="u4-missions" aria-labelledby="u4-missions-title" tabIndex={-1}>
+      <div className="u4-missions-heading">
+        <div><p className="u4-kicker">{modeName[mode]}</p><h2 id="u4-missions-title">任務地圖</h2></div>
+        <a className="u4-checkpoint-link" href="#u4-checkpoint">
+          <span>{checkpointDone ? "✓ 已完成" : "先從這裡開始"}</span><b>{checkpointTitle} <span aria-hidden="true">↓</span></b>
+        </a>
+      </div>
+      <nav className="u4-route" aria-label="三站探索任務">
+        {stations.map((item, i) => {
+          const locked = !checkpointDone || (mode === "pre" && !done(item.id) && item.id !== next);
+          return <button key={item.id} type="button" data-terrain={item.id} aria-current={!locked && stationId === item.id ? "step" : undefined}
+            disabled={locked} onClick={() => goToStation(item.id)}>
+            <span className="u4-route-art" aria-hidden="true" />
+            <span className="u4-route-copy">
+              <span>第 {i + 1} 站</span><b>{item.title}</b>
+              <small>{done(item.id) ? "已完成" : locked ? "待解鎖" : stationId === item.id ? "目前任務" : "可前往"}</small>
+            </span>
+          </button>;
+        })}
+      </nav>
+    </section>
+    {mode === "pre" && <section className="u4-panel" id="u4-checkpoint" aria-labelledby="u4-warmup" tabIndex={-1}>
+      <h2 id="u4-warmup">先備知識小檢測</h2>
       <p>用三題回想之前學過的知識。答錯可以看提示再試，這一部分不計分。</p>
       <div className="u4-choice-grid">
         {warmups.map(choice => <ChoiceBlock key={choice.id} question={choice} retryFeedback={choice.hint} records={records(choice.id)}
           onAnswer={value => answerChoice("warmup", choice, value)} />)}
       </div>
-      {!warm && <p className="u4-note">完成三題即可開始第一站。</p>}
+      {!checkpointDone && <p className="u4-note">完成三題即可開始第一站。</p>}
+      {checkpointDone && <button type="button" className="u4-button u4-secondary" onClick={() => goToStation(stationId)}>前往目前任務</button>}
     </section>}
-    {mode === "post" && <section className="u4-panel" aria-labelledby="u4-quiz">
+    {mode === "post" && <section className="u4-panel" id="u4-checkpoint" aria-labelledby="u4-quiz" tabIndex={-1}>
       <h2 id="u4-quiz">單元概念挑戰</h2>
-      {!initialPost ? <>
+      {!checkpointDone ? <>
         <p>先自己完成八題，送出後就能回看資料，再做各站的理解檢核和情境題。</p>
         <IndependentChallenge studentKey={studentKey} existing={current}
           submit={(entries) => commit(entries.map(([choice, value]) => answer("challenge", choice.id, choice.concept, String(value), value === choice.answer)))} />
       </> : <>
         <p role="status">首次結果已保存。可開始探索，也可以稍後回來修正概念題。</p>
-        <button type="button" className="u4-button u4-secondary" aria-expanded={showCorrections}
-          onClick={() => setShowCorrections(!showCorrections)}>{showCorrections ? "收起概念修正" : "查看與修正概念題"}</button>
+        <div className="u4-actions">
+          <button type="button" className="u4-button" onClick={() => goToStation(stationId)}>前往目前任務</button>
+          <button type="button" className="u4-button u4-secondary" aria-expanded={showCorrections}
+            onClick={() => setShowCorrections(!showCorrections)}>{showCorrections ? "收起概念修正" : "查看與修正概念題"}</button>
+        </div>
         {showCorrections && <div className="u4-choice-grid">
           {challenge.map(choice => {
             const related = stations.find(item => item.clues.some(clue => clue.id === choice.clue))!;
@@ -211,23 +274,14 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
         </div>}
       </>}
     </section>}
-    {stationOpen && <>
-      <nav className="u4-route" aria-label="三站探索任務">
-        {stations.map((item, i) => <button key={item.id} type="button" aria-current={stationId === item.id ? "step" : undefined}
-          disabled={mode === "pre" && !done(item.id) && item.id !== next}
-          onClick={() => { setRequestedClue(null); setActive(item.id); requestAnimationFrame(() => stationTitle.current?.focus()); }}>
-          <span>第 {i + 1} 站</span><b>{item.title}</b>{done(item.id) && <small>已完成</small>}
-        </button>)}
-      </nav>
+    {checkpointDone && (
       <StationView key={station.id} station={station} titleRef={stationTitle}
         mode={mode} studentKey={studentKey} events={current} commit={commit} answer={answer}
         requestedClue={requestedClue}
         onOpenHintCard={(clueId, conceptId) => openHintCard(station.id, clueId, conceptId)}
         onNext={mode === "pre" && !following && showReview ? undefined : () => {
-          setRequestedClue(null);
           if (following) {
-            setActive(following.id);
-            requestAnimationFrame(() => stationTitle.current?.focus());
+            goToStation(following.id);
           } else {
             if (mode === "pre") {
               setPreReviewOpen(true);
@@ -239,7 +293,7 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
             });
           }
         }} />
-    </>}
+    )}
     {showReview && <section className="u4-panel u4-review" aria-labelledby="u4-review">
       <h2 id="u4-review" ref={reviewTitle} tabIndex={-1}>我的{mode === "pre" ? "預習回顧" : "學習回顧"}</h2>
       {mode === "pre" && !stageCompletion && <div className="u4-actions">
@@ -254,9 +308,10 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
             conceptId: unclear !== "none" ? unclear as Concept : undefined }])}>完成課前探索</button>
       </div>}
       {(mode === "post" || stageCompletion) && <Review mode={mode} current={current} events={events} completion={stageCompletion} />}
-      {mode === "post" && stageCompletion && <div className="u4-certificate">
+      {certificateReady && stageCompletion && <section className="u4-certificate" id="u4-finish" aria-labelledby="u4-finish-title" tabIndex={-1}>
+        <div className="u4-certificate-art" aria-hidden="true" />
         <p className="u4-kicker">115 社會自主學習網</p>
-        <h3>第四單元學習證書</h3>
+        <h3 id="u4-finish-title">第四單元學習證書</h3>
         <p>你已完成〈土地的利用與變遷〉的概念挑戰與三個新情境。</p>
         <label htmlFor="u4-certificate-name">證書姓名</label>
         <input id="u4-certificate-name" value={name} maxLength={20} autoComplete="off" onChange={event => setName(event.target.value)} />
@@ -266,7 +321,7 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
         }}>下載 PNG 圖片證書</button>
         <small>姓名只用來產生圖片。</small>
         {certificateError && <p role="alert">{certificateError}</p>}
-      </div>}
+      </section>}
     </section>}
   </>;
 }
@@ -386,10 +441,12 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
     setHighlight("");
   }
   const clue = station.clues.find(item => item.id === clueId);
-  return <section className="u4-panel u4-station" aria-labelledby="u4-station-title">
-    <p className="u4-kicker">遇見問題</p>
-    <h2 id="u4-station-title" ref={titleRef} tabIndex={-1}>{station.title}</h2>
-    <p className="u4-question">{station.question}</p>
+  return <section className="u4-panel u4-station" aria-labelledby="u4-station-title" data-terrain={station.id}>
+    <header className="u4-station-header">
+      <p className="u4-kicker">遇見問題</p>
+      <h2 id="u4-station-title" ref={titleRef} tabIndex={-1}>{station.title}</h2>
+      <p className="u4-question">{station.question}</p>
+    </header>
     <h3>尋找線索</h3>
     {station.id === "coast" && <TerrainDiagram kind="coast" />}
     <div className="u4-clue-list">
