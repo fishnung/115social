@@ -1,12 +1,17 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { shores } from "./content";
 import type { Choice, Tool } from "./content";
 import type { LearningEvent } from "./records";
 import { readDraft, saveDraft } from "./records";
 
-export function ChoiceBlock({ question, records, retryFeedback, onAnswer, onHint, hinted, children }: {
+export function HintCardLink({ title, onOpen }: { title: string; onOpen: () => void }) {
+  return <button type="button" className="u4-text-button" onClick={onOpen}>查看資訊卡「{title}」</button>;
+}
+
+export function ChoiceBlock({ question, records, retryFeedback, onAnswer, onHint, hinted, hintLink, children }: {
   question: Choice; records: LearningEvent[]; retryFeedback?: string;
-  onAnswer: (answer: number) => void; onHint?: () => void; hinted?: boolean; children?: ReactNode;
+  onAnswer: (answer: number) => void; onHint?: () => void; hinted?: boolean; hintLink?: ReactNode; children?: ReactNode;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
   const last = records.at(-1);
@@ -33,7 +38,7 @@ export function ChoiceBlock({ question, records, retryFeedback, onAnswer, onHint
       <strong>第 {last.attempt ?? records.length} 次 · {correct ? "答對了" : "再試一次"}</strong>
       <br />{correct ? question.why : retryFeedback ?? "這次還有一個條件需要再想一想。"}
     </p>}
-    {hinted && !correct && <p className="u4-hint">{question.hint}</p>}
+    {hinted && !correct && <div className="u4-hint" aria-live="polite">{question.hint}{hintLink}</div>}
   </fieldset>;
 }
 
@@ -41,6 +46,35 @@ export function Picture({ art, alt, eager = false }: { art: string; alt: string;
   const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
   return <img className="u4-picture" src={base + "/unit4/" + art + ".jpg"} alt={alt}
     loading={eager ? "eager" : "lazy"} width="840" height="530" />;
+}
+
+export function EastCoastComparison() {
+  return <figure className="u4-coast-comparison">
+    <div className="u4-coast-profiles">
+      <div>
+        <b>陡壁｜清水斷崖</b>
+        <svg viewBox="0 0 280 138" role="img" aria-label="山地邊緣是一大片陡斜的岩壁，幾乎直接落到海面。">
+          <rect width="280" height="138" fill="#dceff3" />
+          <path d="M0 50 35 48 73 26 110 35 140 29 148 39 165 109 179 120V138H0Z" fill="#a77959" />
+          <path d="M0 50 35 48 73 26 110 35 140 29 148 39 131 43 112 44 75 36 36 57 0 59Z" fill="#427956" />
+          <path d="m151 53 5 24m1-10 9 36m-25-50 12 38m-12-9 7 26" stroke="#785743" strokeWidth="2.5" />
+          <path d="M164 106H280V138H173Z" fill="#5eb4c5" />
+          <path d="M177 112h23m20 0h35m-52 11h29m13 0h23" stroke="#d6f7f7" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </div>
+      <div>
+        <b>海岸階地｜豐濱新社</b>
+        <svg viewBox="0 0 280 138" role="img" aria-label="靠海的土地有高低不同的階面，階面上有一段段較平的地面。">
+          <rect width="280" height="138" fill="#dceff3" />
+          <path d="M0 35 34 25 66 44h40l15 19h42l15 21h42l11 38v16H0Z" fill="#a77959" />
+          <path d="M0 35 34 25 66 44h40m15 19h42m15 21h42" stroke="#427956" strokeWidth="6" strokeLinejoin="round" />
+          <path d="M225 106H280V138H231Z" fill="#5eb4c5" />
+          <path d="M235 112h32m-22 12h27" stroke="#d6f7f7" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </div>
+    </div>
+    <figcaption>東部海岸兩種地貌的剖面示意，非實際比例。</figcaption>
+  </figure>;
 }
 
 export function TerrainDiagram({ kind }: { kind: string }) {
@@ -68,17 +102,22 @@ export function TerrainDiagram({ kind }: { kind: string }) {
   </div>;
 }
 
-export function CardTool({ tool, recordKey, records, hinted, onHint, onCheck, allowRepeat }: {
-  tool: Tool; recordKey: string; records: LearningEvent[]; hinted: boolean;
+export function CardTool({ tool, recordKey, records, hintTarget, hintLink, onHint, onCheck, allowRepeat }: {
+  tool: Tool; recordKey: string; records: LearningEvent[]; hintTarget?: string;
+  hintLink: (clueId: string) => ReactNode;
   allowRepeat?: boolean;
   onHint: (clueId: string) => void; onCheck: (placements: Record<string, string>, correct: boolean) => void;
 }) {
   const [draft, setDraft] = useState(() => readDraft(recordKey, { placements: {} as Record<string, string>, base: "" }));
   const placements = draft.placements;
   const [selected, setSelected] = useState("");
+  const [placementNote, setPlacementNote] = useState("");
   const last = records.at(-1);
   const locked = Boolean(last?.correct && (!allowRepeat || draft.base !== last.id));
   const checked: Record<string, string> = last ? JSON.parse(last.result ?? "{}") : {};
+  const previous = records.at(-2);
+  const prior: Record<string, string> = tool.kind === "group" && previous ? JSON.parse(previous.result ?? "{}") : {};
+  const [cardHelp, setCardHelp] = useState<{ attempt: string; card: string }>();
   const wrongCard = tool.cards.find((card) => (checked[card.id] ?? "") !== card.slot);
   const reviewed = Boolean(last && !last.correct);
   const ready = tool.slots.every((slot) => Object.values(placements).filter(value => value === slot.id).length === slot.count);
@@ -95,16 +134,22 @@ export function CardTool({ tool, recordKey, records, hinted, onHint, onCheck, al
     if (!slot) return;
     const next = { ...placements };
     const existing = Object.entries(next).filter(([card, dest]) => card !== id && dest === slotId);
+    if (tool.kind === "group" && existing.length >= slot.count) {
+      setPlacementNote("這組已放滿。先把需要更換的卡片移回詞庫，再放入新卡。");
+      return;
+    }
     if (existing.length >= slot.count) delete next[existing[0][0]];
     next[id] = slotId;
     update(next);
     setSelected("");
+    setPlacementNote("");
   }
 
   function remove(cardId: string) {
     const next = { ...placements };
     delete next[cardId];
     update(next);
+    setPlacementNote("");
   }
 
   return <section className="u4-tool" aria-label={tool.title}>
@@ -126,30 +171,46 @@ export function CardTool({ tool, recordKey, records, hinted, onHint, onCheck, al
         onDrop={(e) => { e.preventDefault(); place(e.dataTransfer.getData("text/plain"), slot.id); }}>
         <strong>{tool.kind === "group" ? `第 ${i + 1} 組` : slot.label}</strong>
         {tool.kind === "group" && <small>{slot.label}</small>}
-        {tool.cards.filter((card) => placements[card.id] === slot.id).map((card) =>
-          <div className="u4-taken" key={card.id}>
+        {tool.cards.filter((card) => placements[card.id] === slot.id).map((card) => {
+          const needsReview = tool.kind === "group" && reviewed && checked[card.id] === slot.id && card.slot !== slot.id;
+          const shore = needsReview && shores.find(item => item.id === card.clue);
+          const showHelp = shore && last && cardHelp?.attempt === last.id && cardHelp?.card === card.id;
+          return <div className={"u4-taken" + (needsReview ? " u4-card-review" : "")} key={card.id}>
             {card.art && <Picture art={card.art} alt={card.text + "的地貌示意"} />}
             <span>{card.text}</span>
+            {shore && last && <div className="u4-card-feedback">
+              <small>這張卡再看一下</small>
+              <button type="button" aria-expanded={Boolean(showHelp)} onClick={() => {
+                setCardHelp(showHelp ? undefined : { attempt: last.id, card: card.id });
+                if (!showHelp) onHint(shore.id);
+              }}>看這張卡的提示</button>
+              {showHelp && <div aria-live="polite">
+                <p>{shore.hint}{prior[card.id] && prior[card.id] !== card.slot && <><br />{shore.contrast}</>}</p>
+                {hintLink(shore.id)}
+              </div>}
+            </div>}
             {!locked && <button type="button" onClick={() => remove(card.id)} aria-label={`將 ${card.text} 移回詞庫`}>移回</button>}
-          </div>)}
+          </div>;
+        })}
         {!locked && <button type="button" className="u4-drop" disabled={!selected}
           onClick={() => place(selected, slot.id)} aria-label={`放入${tool.kind === "group" ? `第 ${i + 1} 組` : slot.label}`}>放入這裡</button>}
       </div>)}
     </div>
+    {placementNote && <p role="status" className="u4-tool-feedback">{placementNote}</p>}
     <div className="u4-actions">
       {!locked && <button type="button" className="u4-button u4-gold" disabled={!ready || (reviewed && !changed)}
         onClick={() => onCheck(placements, tool.cards.every(card => (placements[card.id] ?? "") === card.slot))}>
         {reviewed ? "送出修正" : "檢查配置"}
       </button>}
       {reviewed && <button type="button" className="u4-button u4-tool-quiet" disabled={!Object.keys(placements).length}
-        onClick={() => { update({}); setSelected(""); }}>清空配置重做</button>}
+        onClick={() => { update({}); setSelected(""); setPlacementNote(""); }}>清空配置重做</button>}
       {locked && last && allowRepeat && <button type="button" className="u4-button u4-tool-quiet" onClick={() => update({}, last.id)}>再做一次</button>}
-      {reviewed && wrongCard && <button type="button" className="u4-button u4-tool-quiet" onClick={() => onHint(wrongCard.clue)}>找提示線索</button>}
+      {tool.kind !== "group" && reviewed && wrongCard && <button type="button" className="u4-button u4-tool-quiet" onClick={() => onHint(wrongCard.clue)}>找提示線索</button>}
     </div>
     {last && (locked || reviewed) && <p role="status" className="u4-tool-feedback">
       <strong>第 {last.attempt ?? records.length} 次 · {locked ? "配置正確" : "再試一次"}</strong>
-      {!locked && <><br />想一想哪張卡需要換位置。你可以移回個別卡片，或清空後重做，再送出修正。</>}
+      {!locked && <><br />{tool.kind === "group" ? "標了「這張卡再看一下」的卡片可以先點提示。其他卡片原位保留，調整後再送出。" : "想一想哪張卡需要換位置。你可以移回個別卡片，或清空後重做，再送出修正。"}</>}
     </p>}
-    {hinted && reviewed && <p className="u4-tool-feedback">{tool.hint}</p>}
+    {tool.kind !== "group" && hintTarget && reviewed && <div className="u4-hint" aria-live="polite">{tool.hint}{hintLink(hintTarget)}</div>}
   </section>;
 }

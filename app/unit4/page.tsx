@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { CardTool, ChoiceBlock, Picture, TerrainDiagram } from "./activities";
-import { challenge, concepts, names, stations, warmups } from "./content";
+import { CardTool, ChoiceBlock, EastCoastComparison, HintCardLink, Picture, TerrainDiagram } from "./activities";
+import { challenge, concepts, names, shores, stations, warmups } from "./content";
 import type { Choice, Clue, Concept, Station, Tool } from "./content";
 import { flushEvents, pendingEvents, readDraft, readEvents, saveDraft, saveEvents, syncConfigured, unitStorageEvent } from "./records";
 import type { EventInput, LearningEvent, Mode } from "./records";
@@ -17,6 +17,7 @@ type WorkProps = {
   studentKey: string; mode: Mode; events: LearningEvent[];
   commit: (inputs: EventInput[]) => void;
 };
+type ClueRequest = { id: string };
 
 export default function Unit4() {
   const [mode, setMode] = useState<Mode | null>(null);
@@ -139,7 +140,7 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
   const next = stations.find(station => !done(station.id))?.id;
   const [stationId, setActive] = useState(next ?? stations[2].id);
   const [showCorrections, setShowCorrections] = useState(false);
-  const [requestedClue, setRequestedClue] = useState<{ id: string; version: number } | null>(null);
+  const [requestedClue, setRequestedClue] = useState<ClueRequest | null>(null);
   const station = stations.find(item => item.id === stationId)!;
   const stageCompletion = current.find(event => event.type === "stage_complete");
   const allDone = stations.every(item => done(item.id));
@@ -156,6 +157,13 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
   }
   function answerChoice(taskId: string, choice: Choice, value: number) {
     commit([answer(taskId, choice.id, choice.concept, String(value), value === choice.answer)]);
+  }
+  function openHintCard(stationId: string, clueId: string, conceptId: Concept) {
+    const seen = current.some(event => event.taskId === stationId && event.itemId === clueId &&
+      (event.type === "resource_open" || event.type === "resource_revisit"));
+    setActive(stationId);
+    setRequestedClue({ id: clueId });
+    commit([{ type: seen ? "resource_revisit" : "resource_open", taskId: stationId, itemId: clueId, conceptId }]);
   }
 
   const stationOpen = (mode === "pre" && warm) || (mode === "post" && initialPost);
@@ -182,21 +190,12 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
         {showCorrections && <div className="u4-choice-grid">
           {challenge.map(choice => {
             const related = stations.find(item => item.clues.some(clue => clue.id === choice.clue))!;
+            const card = related.clues.find(clue => clue.id === choice.clue)!;
             return <ChoiceBlock key={choice.id} question={choice} records={records(choice.id)}
               onAnswer={value => answerChoice("challenge", choice, value)}
               hinted={current.some(event => event.type === "hint" && event.itemId === choice.id)}
-              onHint={() => commit([{ type: "hint", taskId: "challenge", conceptId: choice.concept, itemId: choice.id, result: choice.clue }])}>
-              {current.some(event => event.type === "hint" && event.itemId === choice.id) &&
-                <button type="button" className="u4-text-button" onClick={() => {
-                  const clueId = choice.clue!;
-                  setActive(related.id);
-                  setRequestedClue(previous => ({ id: clueId, version: (previous?.version ?? 0) + 1 }));
-                  commit([{ type: current.some(event => event.taskId === related.id && event.itemId === clueId &&
-                    (event.type === "resource_open" || event.type === "resource_revisit")) ? "resource_revisit" : "resource_open",
-                    taskId: related.id, itemId: clueId, conceptId: choice.concept }]);
-                  requestAnimationFrame(() => document.getElementById("u4-clue-" + clueId)?.scrollIntoView({ block: "center" }));
-                }}>回看「{related.clues.find(clue => clue.id === choice.clue)?.title}」</button>}
-            </ChoiceBlock>;
+              onHint={() => commit([{ type: "hint", taskId: "challenge", conceptId: choice.concept, itemId: choice.id, result: card.id }])}
+              hintLink={<HintCardLink title={card.title} onOpen={() => openHintCard(related.id, card.id, choice.concept)} />} />;
           })}
         </div>}
       </>}
@@ -205,14 +204,16 @@ function LearningFlow({ mode, studentKey, events, commit }: WorkProps) {
       <nav className="u4-route" aria-label="三站探索任務">
         {stations.map((item, i) => <button key={item.id} type="button" aria-current={stationId === item.id ? "step" : undefined}
           disabled={mode === "pre" && !done(item.id) && item.id !== next}
-          onClick={() => { setActive(item.id); requestAnimationFrame(() => stationTitle.current?.focus()); }}>
+          onClick={() => { setRequestedClue(null); setActive(item.id); requestAnimationFrame(() => stationTitle.current?.focus()); }}>
           <span>第 {i + 1} 站</span><b>{item.title}</b>{done(item.id) && <small>已完成</small>}
         </button>)}
       </nav>
       <StationView key={station.id} station={station} titleRef={stationTitle}
         mode={mode} studentKey={studentKey} events={current} commit={commit} answer={answer}
         requestedClue={requestedClue}
+        onOpenHintCard={(clueId, conceptId) => openHintCard(station.id, clueId, conceptId)}
         onNext={() => {
+          setRequestedClue(null);
           const following = stations.slice(stations.indexOf(station) + 1).find(item => !done(item.id)) ??
             stations.find(item => item.id !== station.id && !done(item.id));
           if (following) {
@@ -284,20 +285,26 @@ function IndependentChallenge({ studentKey, existing, submit }: {
   </form>;
 }
 
-function StationView({ station, mode, studentKey, events, commit, answer, onNext, titleRef, requestedClue }: WorkProps & {
+function StationView({ station, mode, studentKey, events, commit, answer, onNext, titleRef, requestedClue, onOpenHintCard }: WorkProps & {
   station: Station; answer: (task: string, item: string, concept: Concept, result: string, correct: boolean) => EventInput;
   onNext: () => void; titleRef: React.RefObject<HTMLHeadingElement | null>;
-  requestedClue: { id: string; version: number } | null;
+  requestedClue: ClueRequest | null;
+  onOpenHintCard: (clueId: string, conceptId: Concept) => void;
 }) {
   const clueKey = studentKey + mode + ":clue:" + station.id;
   const [clueId, setClueId] = useState(() => readDraft(clueKey, ""));
   const [highlight, setHighlight] = useState("");
+  const focusedRequest = useRef<ClueRequest | null>(null);
+  const evidence = useRef<HTMLElement>(null);
+  const evidenceTitle = useRef<HTMLHeadingElement>(null);
   const records = (id: string) => events.filter(event => event.itemId === id && event.type === "answer");
   const attempted = (id: string) => records(id).length > 0;
   const toolPassed = (tool: Tool) => records(tool.id).at(-1)?.correct === true;
+  const isCoast = station.id === "coast";
   const allTools = station.tools.every(tool => attempted(tool.id)) &&
-    (station.id !== "coast" || names.every(choice => attempted(choice.id)));
+    (!isCoast || names.every(choice => attempted(choice.id)));
   const checks = station.checks.every(choice => attempted(choice.id));
+  const coastReasoningOpen = isCoast && allTools && (mode === "post" || checks);
   const scenario = mode === "pre" ? station.pre : station.post;
   const finished = events.some(event => event.type === "task_complete" && event.taskId === station.id);
   const hasResource = events.some(event => event.taskId === station.id &&
@@ -310,11 +317,20 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
     saveDraft(clueKey, requestedClue.id);
   }, [requestedClue, station.clues, clueKey]);
 
+  useEffect(() => {
+    if (!requestedClue || focusedRequest.current === requestedClue ||
+      clueId !== requestedClue.id || highlight !== requestedClue.id || !evidence.current) return;
+    focusedRequest.current = requestedClue;
+    evidenceTitle.current?.focus({ preventScroll: true });
+    evidence.current.scrollIntoView({ block: "start" });
+  }, [requestedClue, clueId, highlight]);
+
   function openClue(clue: Clue, conceptId = station.checks.find(choice => choice.clue === clue.id)?.concept ?? clue.concept ?? station.checks[0].concept) {
     const seen = events.some(event => event.taskId === station.id && event.itemId === clue.id &&
       (event.type === "resource_open" || event.type === "resource_revisit"));
     commit([{ type: seen ? "resource_revisit" : "resource_open", taskId: station.id, itemId: clue.id, conceptId }]);
     setClueId(clue.id);
+    if (highlight !== clue.id) setHighlight("");
     saveDraft(clueKey, clue.id);
   }
 
@@ -323,17 +339,17 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
     commit([{ type: "hint", taskId: station.id, conceptId, itemId, result: target }]);
   }
   const hinted = (itemId: string) => events.some(event => event.type === "hint" && event.itemId === itemId);
+  function hintLink(clueId: string, conceptId: Concept) {
+    const card = station.clues.find(clue => clue.id === clueId);
+    return card && <HintCardLink title={card.title} onOpen={() => onOpenHintCard(card.id, conceptId)} />;
+  }
   function renderChoice(choice: Choice, supplement?: React.ReactNode) {
-    const card = station.clues.find(clue => clue.id === choice.clue);
+    const clue = choice.clue;
     return <ChoiceBlock key={choice.id} question={choice} records={records(choice.id)}
-      hinted={hinted(choice.id)} onHint={card ? () => hint(choice.id, choice.concept, card.id) : undefined}
+      hinted={hinted(choice.id)} onHint={clue ? () => hint(choice.id, choice.concept, clue) : undefined}
+      hintLink={clue ? hintLink(clue, choice.concept) : undefined}
       onAnswer={value => answerChoice(choice, value)}>
       {supplement}
-      {card && hinted(choice.id) && records(choice.id).at(-1)?.correct !== true &&
-        <button type="button" className="u4-text-button" onClick={() => {
-          openClue(card, choice.concept);
-          requestAnimationFrame(() => document.getElementById("u4-clue-" + card.id)?.scrollIntoView({ block: "center" }));
-        }}>回到「{card.title}」</button>}
     </ChoiceBlock>;
   }
   function answerChoice(choice: Choice, value: number) {
@@ -356,32 +372,37 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
     <h3>尋找線索</h3>
     {station.id === "coast" && <TerrainDiagram kind="coast" />}
     <div className="u4-clue-list">
-      {station.clues.map(item => <button key={item.id} type="button" id={"u4-clue-" + item.id}
+      {station.clues.map(item => <button key={item.id} type="button"
         className={highlight === item.id ? "u4-highlight" : ""}
         aria-pressed={clueId === item.id} onClick={() => openClue(item)}>
         {item.title}{highlight === item.id && <small> · 相關提示</small>}
       </button>)}
     </div>
-    {clue && <article className="u4-evidence">
+    {clue && <article className={"u4-evidence" + (highlight === clue.id ? " u4-evidence-hint" : "")}
+      ref={evidence} aria-labelledby="u4-evidence-title">
       <div>
-        <h4>{clue.title}</h4>
+        <h4 ref={evidenceTitle} id="u4-evidence-title" tabIndex={-1}>{clue.title}</h4>
+        {highlight === clue.id && <small className="u4-evidence-label">相關提示</small>}
         <ul>{clue.facts.map(fact => <li key={fact}>{fact}</li>)}</ul>
         {clue.caption && <small>{clue.caption}</small>}
       </div>
       {clue.art && (["sand", "bay", "cliff", "reef"].includes(clue.art)
         ? <Picture art={clue.art} alt={clue.title + "教學示意"} /> : <TerrainDiagram kind={clue.art} />)}
+      {coastReasoningOpen && clue.id === "cliff" && <EastCoastComparison />}
     </article>}
     {mode === "post" || hasResource ? <>
       <h3>整理概念</h3>
       <p className="u4-note">{mode === "post" ? "需要時可重做工具，或直接進入新情境。" : "先試著整理，再到下方檢查理解。"}</p>
       {station.tools.map(tool => <CardTool key={tool.id} tool={tool} recordKey={studentKey + mode + tool.id}
-        records={records(tool.id)} hinted={hinted(tool.id)} allowRepeat={mode === "post"}
+        records={records(tool.id)} allowRepeat={mode === "post"}
+        hintTarget={events.filter(event => event.type === "hint" && event.itemId === tool.id).at(-1)?.result}
+        hintLink={target => hintLink(target, tool.concept)}
         onHint={target => hint(tool.id, tool.concept, target)}
         onCheck={(placement, correct) => {
           commit([answer(station.id, tool.id, tool.concept, JSON.stringify(placement), correct)]);
           setHighlight("");
         }} />)}
-      {station.id === "coast" && toolPassed(station.tools[0]) && <div className="u4-subsection">
+      {isCoast && toolPassed(station.tools[0]) && <div className="u4-subsection">
         <h4>根據共同特徵為四組命名</h4>
         <div className="u4-choice-grid">{names.map(choice => renderChoice(choice))}</div>
       </div>}
@@ -391,7 +412,14 @@ function StationView({ station, mode, studentKey, events, commit, answer, onNext
       <p className="u4-note">先試著作答。需要時可以展開提示，再送出修正。</p>
       <div className="u4-choice-grid">{station.checks.map(choice => renderChoice(choice))}</div>
     </div>}
-    {(mode === "post" || (allTools && checks)) && <div className="u4-subsection">
+    {coastReasoningOpen && <section className="u4-subsection" aria-label="看圖推論：地形如何影響利用">
+      <h3>看圖推論：地形如何影響利用？</h3>
+      <ul className="u4-coast-uses">
+        {shores.map(shore => <li key={shore.id}><b>{shore.title}</b><br />{shore.use}</li>)}
+      </ul>
+      {renderChoice(station.pre, <EastCoastComparison />)}
+    </section>}
+    {(mode === "post" || (!isCoast && allTools && checks)) && <div className="u4-subsection">
       <h3>{mode === "post" ? "新情境應用" : "情境應用"}</h3>
       {renderChoice(scenario, scenario.id === "CA" ?
         <Picture art="coast-scenario" alt="新海岸情境示意。長條沙洲內側是平靜淺水區，外側有明顯浪花。" /> : undefined)}

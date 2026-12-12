@@ -32,10 +32,38 @@ export const warmups = [
 ];
 
 export const shores = [
-  { id: "sand", title: "西部｜七股一帶", art: "sand", feature: "狹長的沙地隔開外海和淺水區", name: "沙岸", use: "利用受遮蔽的水域養蚵" },
-  { id: "bay", title: "北部｜深澳一帶", art: "bay", feature: "岩石突出，內凹水域可遮風", name: "岬灣", use: "在灣內選擇適當位置停船" },
-  { id: "cliff", title: "東部｜清水斷崖一帶", art: "cliff", feature: "山坡陡峭，接近海面", name: "斷層海岸", use: "避開陡壁，在適合的階地耕作" },
-  { id: "reef", title: "南部｜墾丁一帶", art: "reef", feature: "近岸可見珊瑚礁形成的岩礁", name: "珊瑚礁海岸", use: "規劃礁岸觀察並保護生態" },
+  {
+    id: "sand", title: "西部｜七股一帶", art: "sand", name: "沙岸",
+    groupLabel: "找長沙帶與兩側水域",
+    feature: "一條長長的沙洲，把外海和內側的淺水區隔開",
+    hint: "找找看，圖中有沒有一條長沙帶？它的兩側是不是都有水？",
+    contrast: "西部看沙洲有沒有隔開兩側水域；北部看岸線有沒有一凸一凹。",
+    use: "部分沙洲內側的水域較避風浪，符合水質等條件時可以養蚵。",
+  },
+  {
+    id: "bay", title: "北部｜深澳一帶", art: "bay", name: "岬灣",
+    groupLabel: "找一凸一凹的岸線",
+    feature: "有岩岬向海突出，也有海灣向陸地凹入",
+    hint: "沿著岸線看：哪裡向外突出？哪裡往內凹？找同時有這兩種形狀的圖。",
+    contrast: "北部看岸線的一凸一凹；西部看長沙洲兩側的水，東部則看岩壁有多陡。",
+    use: "凹入的海灣有時能受岬角遮蔽，人們可以在適當的位置停船。",
+  },
+  {
+    id: "cliff", title: "東部｜清水斷崖一帶", art: "cliff", name: "斷層海岸",
+    groupLabel: "找貼著海面的高陡岩壁",
+    feature: "高而陡的岩壁緊靠海面，山與海之間的平地很窄",
+    hint: "看岩壁和海面交接的地方。哪張圖的山壁幾乎直直落到海邊？",
+    contrast: "東部這張圖要看山壁有多陡；北部岬灣圖要看岸線向外凸、向內凹的形狀。",
+    use: "東部海岸有些地方很陡，有些地方有較平坦的海岸階地。清水斷崖讓我們看見陡壁；花蓮豐濱新社的居民則在部分較平坦的階地上開闢梯田。",
+  },
+  {
+    id: "reef", title: "南部｜墾丁一帶", art: "reef", name: "珊瑚礁海岸",
+    groupLabel: "找靠近海面的礁岩",
+    feature: "靠近海邊，有珊瑚礁形成的岩礁",
+    hint: "看看近岸的淺水區，哪張圖能看到成片的礁岩？",
+    contrast: "南部這張圖的礁岩在淺水邊展開，和東部高而陡的山壁不同。",
+    use: "可以規劃礁岸觀察，並限制踩踏以保護生態。",
+  },
 ] as const;
 
 export const stations: Station[] = [
@@ -67,17 +95,17 @@ export const stations: Station[] = [
   },
   {
     id: "coast", title: "海岸發展規劃員", question: "看見什麼海岸特徵，可以判斷這裡適合哪些活動？", curriculum: "Bb-Ⅲ-1、Ab-Ⅲ-3",
-    clues: shores.map((shore) => ({ id: shore.id, title: shore.title, art: shore.art, caption: "海岸教學示意", facts: [shore.feature + "。", "觀察岸線的形狀、坡度和水域的位置。"] })),
+    clues: shores.map((shore) => ({ id: shore.id, title: shore.title, art: shore.art, caption: "海岸教學示意", facts: [shore.feature + "。", shore.hint] })),
     tools: [
-      { id: "C-group", concept: "coast", title: "分類—描述—命名", instruction: "先把圖卡與特徵詞卡放到能互相對應的一組。四組已有活動線索，完成後再各自命名。", kind: "group", hint: "先比對圖上能看見的形狀，再想它為什麼適合這個活動。",
-        slots: shores.map((s) => ({ id: s.id, label: s.use, count: 2 })),
+      { id: "C-group", concept: "coast", title: "分類—描述—命名", instruction: "先看各組要找的地形。每組放一張圖卡和一張描述卡，配對後再選海岸名稱。", kind: "group", hint: "先看岸線的形狀、坡度和水域的位置。",
+        slots: shores.map((s) => ({ id: s.id, label: s.groupLabel, count: 2 })),
         cards: [...shores.slice().reverse().map(s => ({ id: s.id + "-photo", text: s.title, slot: s.id, clue: s.id, art: s.art })), ...[shores[2], shores[0], shores[3], shores[1]].map(s => ({ id: s.id + "-desc", text: s.feature, slot: s.id, clue: s.id }))] },
     ],
     checks: [
       q("C1", "coast", "哪一組地形線索最能辨認北部岬灣？", ["岸邊有陡壁，山坡貼近海面", "有岩岸向外突出，也有灣向內凹", "有狹長沙地，和海隔出淺水區"], 1, "向外突出的是岬角，向內凹的是海灣。", "找出同時有向外突出和向內凹的線索。", "bay"),
       q("C2", "use", "海灣內的位置為什麼常比突出岸角適合停船？", ["較能遮蔽外海的風浪", "較容易維持筆直的航道", "較容易形成廣大的沙灘"], 0, "部分海灣受岬角遮蔽，灣內比外側更避風。", "比較哪一側比較直接面向外海。", "bay"),
     ],
-    pre: q("CP", "use", "海岸調查發現一段山坡直落海面，附近另有平坦的海岸階地。若要小規模耕作，哪個地點較合適？", ["山崖裸露岩壁", "海浪拍打的岩礁", "經安全評估的階地"], 2, "階地有較平坦的空間，仍須評估安全與環境。", "哪個位置有較平坦、可使用的土地？", "cliff"),
+    pre: q("CP", "use", "如果要找一小塊較平坦的土地耕作，你會先看哪裡？哪個圖中線索支持你的選擇？", ["陡壁，因為山壁從高處延伸到海邊", "海岸階地，因為位置比較靠近海水", "海岸階地，因為可見較平坦的階面"], 2, "海岸階地有較平坦的階面，可以先找其中適合耕作的地段。豐濱新社的梯田就是一個例子。", "比較兩張圖的地面坡度。哪一張圖留有一塊較平的地面？", "cliff"),
     post: q("CA", "use", "一處海岸有沙洲把淺水灣和外海隔開。若要利用受遮蔽水域做小規模養殖調查，要先選哪處觀察？", ["沙洲內側的淺水灣", "沙洲外側的迎浪處", "沙洲頂部的乾沙地"], 0, "沙洲內側的淺水灣較受遮蔽。實際養殖仍須確認水質等條件。", "想一想沙洲替哪一側擋住外海風浪。", "sand"),
   },
   {
@@ -119,7 +147,7 @@ export const challenge = [
 ];
 
 export const names = shores.map((shore, i) => q(
-  "CN" + (i + 1), "coast", "為這組命名｜" + shore.use,
+  "CN" + (i + 1), "coast", "為這組命名｜" + shore.feature,
   [shores[2].name, shores[0].name, shores[3].name, shores[1].name],
-  [1, 3, 0, 2][i], shore.feature + "。", "回想你放在這一組的特徵詞卡。", shore.id,
+  [1, 3, 0, 2][i], shore.title + "是" + shore.name + "的例子。" + shore.feature + "。", shore.hint, shore.id,
 ));
