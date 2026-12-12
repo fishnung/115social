@@ -56,5 +56,5 @@
     "retain_first_submission": true
   },
   "certificate": { "enabled": true, "format": "landscape-png", "requirements": ["課後首次檢核", "三站新情境提交"] },
-  "publishing": { "route": "/unit4", "preview_only": false, "course_portal": false }
+  "publishing": { "route": "/unit4", "preview_only": false, "course_portal": true }
 }
