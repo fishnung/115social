@@ -162,7 +162,7 @@ test("六年級四站、十二題與專用接收程式一致", () => {
   const answer = (fields) => entry({ type: "answer", result: "0", attempt: 1, correct: false, hintUsed: false, ...fields });
   assert.equal(grade6.core.length, 8);
   assert.equal(grade6.scenario.length, 4);
-  assert.deepEqual(grade6.stations.map(s => s.tools.length), [1, 2, 1, 1]);
+  assert.deepEqual(grade6.stations.map(s => s.tools.length), [1, 1, 1, 1]);
   const questions = [...grade6.core, ...grade6.scenario];
   assert.equal(new Set(questions.map(q => q.id)).size, 12);
   const events = grade6.stations.flatMap(station => {
@@ -178,7 +178,10 @@ test("六年級四站、十二題與專用接收程式一致", () => {
         result: JSON.stringify(Object.fromEntries(assigned.map(word => [word.id, word.target]))) });
     });
   });
-  assert.equal(grade6.stations[1].tools[1].words.length, 6);
+  const duties = grade6.stations[1];
+  assert.deepEqual(duties.tools[0].words.map(({ id, target }) => [id, target]).sort(),
+    [["d1", "left"], ["d2", "left"], ["d3", "right"], ["d4", "right"], ["d5", "middle"]]);
+  assert.equal(grade6.streetlightCase.id, duties.cards[2].id);
   events.push(...questions.map(q => {
     assert.equal(new Set(q.options).size, 3);
     assert.ok(q.options[q.answer]);
@@ -194,12 +197,17 @@ test("六年級四站、十二題與專用接收程式一致", () => {
     entry({ type: "hint", taskId: "norms", itemId: "norms-venn.n3.2", result: "law", conceptId: "norms" }),
     entry({ type: "hint", stage: "post", taskId: "core", itemId: "K1", result: "law", conceptId: "norms" }),
     entry({ type: "task_complete", taskId: "norms", conceptId: "norms" }),
+    entry({ type: "resource_revisit", taskId: "duties", itemId: "services", conceptId: "duties" }),
+    entry({ type: "hint", taskId: "duties", itemId: "ref-services", result: "services", conceptId: "duties" }),
+    answer({ taskId: "duties", itemId: "service-flow", conceptId: "duties", correct: true,
+      result: JSON.stringify({ tax: "duty", fund: "fund", work: "service" }) }),
     entry({ type: "stage_complete", stage: "post", taskId: "unit", conceptId: undefined }),
   ]]) {
     for (let i = 0; i < 2; i++) assert.equal(context.persist_({ version: 1, events: batch }).length, batch.length);
   }
   const rows = sheets.get("G6U4_作答紀錄").rows.slice(1);
-  assert.equal(rows.length, events.length);
+  assert.equal(rows.length, events.length + 1);
+  assert.equal(rows.filter(row => row[9] === "service-flow").length, 1);
   assert.ok(rows.every(row => row[2] === "G6U4" && row[3] === "601-99"));
   assert.deepEqual(rows.filter(row => row[9] === "K1").map(row => row.slice(11, 15)),
     [["0", false, 1, false], ["1", true, 2, true]]);

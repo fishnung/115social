@@ -17,6 +17,17 @@ export type Station = {
   prompt?: string; cards: Card[]; tools: Tool[]; takeaway: string; extra?: { title: string; text: string };
 };
 
+export const streetlightCase: Card = {
+  id: "services", title: "生活案例：誰來修理故障的路燈？",
+  copy: [
+    "小安發現住家附近的路燈故障，晚上走路變得不方便。",
+    "居民向相關單位通報後，政府安排人員維修，讓道路恢復照明。",
+    "維修路燈需要人員、材料及經費。政府提供公共服務的重要經費來源之一，就是人民與企業依法繳納的稅金。",
+  ],
+  prompt: "為什麼依法納稅和我們生活中使用的公共設施有關？",
+  reference: "因為政府維護公共設施需要經費，而依法繳納的稅金是重要的經費來源之一，能支持路燈維修等公共服務。",
+};
+
 export const stations: Station[] = [
   {
     id: "norms", title: "生活規範調查局", question: "為什麼共同生活需要道德與法律？",
@@ -74,7 +85,7 @@ export const stations: Station[] = [
     ],
     tools: [
       { id: "rights-venn", title: "權利與義務維恩圖", kind: "venn",
-        slots: [{ id: "left", label: "權利" }, { id: "middle", label: "兼具兩者" }, { id: "right", label: "義務" }],
+        slots: [{ id: "left", label: "權利" }, { id: "middle", label: "兼具權利與義務" }, { id: "right", label: "義務" }],
         words: [
           { id: "d1", text: "自由表達意見", target: "left", source: "rights", hint: "這是受到保障的自由，還是法律要求人人去做的事？" },
           { id: "d4", text: "依法服兵役", target: "right", source: "obligations", hint: "觀察『依法』表示的條件和責任。" },
@@ -82,23 +93,8 @@ export const stations: Station[] = [
           { id: "d2", text: "受到平等保障", target: "left", source: "rights", hint: "看誰受到保障。" },
           { id: "d3", text: "依法繳納稅金", target: "right", source: "obligations", hint: "想想符合規定的人依法需要做什麼。" },
         ] },
-      { id: "service-flow", title: "公共服務關係導圖", kind: "flow",
-        slots: [
-          { id: "duty", label: "人們共同履行的義務", relation: "支持政府取得資源" },
-          { id: "fund", label: "政府取得的重要經費資源", relation: "由政府規劃與運用" },
-          { id: "service", label: "政府推動的公共事務", relation: "成果供民眾使用" },
-        ],
-        end: "學校、道路、公園等公共服務",
-        words: [
-          { id: "tax", text: "依法納稅", target: "duty", source: "services", hint: "哪一項行為是公共經費的來源之一？" },
-          { id: "vote", text: "選舉投票", source: "services", hint: "投票是政治參與，和經費來源有什麼差別？" },
-          { id: "work", text: "公共建設與服務", target: "service", source: "services", hint: "這是政府運用經費之後推動的事。" },
-          { id: "spend", text: "私人消費", source: "services", hint: "這是私人花費，和政府經費要分開看。" },
-          { id: "fund", text: "公共財源", target: "fund", source: "services", hint: "想想經費是政府取得的資源，還是活動的成果。" },
-          { id: "save", text: "個人儲蓄", source: "services", hint: "先分清這筆錢是自己存下來的，還是政府可運用的。" },
-        ] },
     ],
-    takeaway: "憲法保障人民的基本權利，也規範基本義務。接受國民教育同時具有兩個面向。共同履行義務有助於支持公共事務與服務。人民本來就享有基本權利；公共服務的提供與使用也有公共目的和適用規定，不能只看個人繳了多少稅。",
+    takeaway: "憲法保障人民的基本權利，也規範人民應履行的義務。接受國民教育同時具有權利與義務的性質。大家依法履行義務，有助於維持國家與社會的正常運作，例如依法納稅可以支持公共服務。",
   },
   {
     id: "government", title: "政府運作研究室", question: "政府如何分工合作，又由誰監督？",

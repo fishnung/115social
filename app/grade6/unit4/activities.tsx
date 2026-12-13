@@ -160,7 +160,9 @@ export function ConceptTool({ tool, recordKey, attempts, onSubmit, onHint, openC
       {notice && <p role="status">{notice}</p>}
     </div>
     {last && <p className={locked ? "u4-feedback u4-ok" : "u4-feedback"} role="status">
-      第 {last.attempt} 次 · {locked ? "整理正確" : "標示的詞卡可以再想一想。你可以回看資料後修正，也可以先繼續。"}
+      第 {last.attempt} 次 · {locked ? "整理正確" : tool.id === "rights-venn"
+        ? "標示的詞卡可以再想一想。點資料卡標題回看線索，修正後就能閱讀路燈案例。"
+        : "標示的詞卡可以再想一想。你可以回看資料後修正，也可以先繼續。"}
     </p>}
   </section>;
 }

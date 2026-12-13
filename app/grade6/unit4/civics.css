@@ -8,6 +8,14 @@
 .civ-workbench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 20px; align-items: start; }
 .civ-reading h3, .civ-work-tools h3, .civ-takeaway h3 { margin-top: 0; }
 .civ-reading .u4-evidence { display: flex; flex-direction: column; align-items: stretch; }
+.civ-duties-workbench { grid-template-columns: minmax(0, 1fr); }
+.civ-duties-workbench .civ-work-tools { max-width: 780px; width: 100%; }
+.civ-streetlight-reader { margin: 0 0 16px; }
+.civ-streetlight-reader h3 { margin: 10px 0; }
+.civ-streetlight-art { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; max-width: 530px; margin: 0; }
+.civ-streetlight-art > div { overflow: hidden; border: 1px solid var(--u4-border); border-radius: 10px; background: white; text-align: center; }
+.civ-streetlight-art svg { display: block; width: 100%; height: auto; }
+.civ-streetlight-art b { display: block; padding: 5px; font-size: .9rem; }
 .civ-visual { display: grid; gap: 6px; margin: 0; }
 .civ-visual > div { border-inline-start: 5px solid #32817a; background: #fff; padding: 7px 10px; border-radius: 6px; }
 .civ-visual b { display: block; }

@@ -3,9 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { ConceptTool } from "./activities";
-import { concepts, core, scenario, stations } from "./content";
+import { concepts, core, scenario, stations, streetlightCase } from "./content";
 import type { Card, Question, Station } from "./content";
-import { CardGraphic, OpeningGraphic, ScenarioEvidence } from "./visuals";
+import { CardGraphic, OpeningGraphic, ScenarioEvidence, StreetlightGraphic } from "./visuals";
 import { Certificate, type StationScore } from "./report";
 import { createRound, getRoundResults, type Round } from "./assessment";
 import { flushEvents, pendingEvents, readDraft, readEvents, saveDraft, saveEvents, syncConfigured, unitStorageEvent } from "./records";
@@ -160,15 +160,16 @@ function LearningFlow(props: WorkProps) {
   return props.mode === "pre" ? <Exploration {...props} /> : <Challenge {...props} />;
 }
 
-function CardReader({ station, active, highlight, onOpen, onClose, events, commit, heading }: {
+function CardReader({ station, cards = station.cards, active, highlight, onOpen, onClose, events, commit, heading }: {
   station: Station; active?: Card; highlight?: string; onOpen: (cardId: string) => void;
   onClose: () => void;
   events: LearningEvent[]; commit: WorkProps["commit"]; heading?: RefObject<HTMLHeadingElement | null>;
+  cards?: Card[];
 }) {
   const headingId = useId();
   return <>
     <div className="u4-clue-list" aria-label="本站資料卡">
-      {station.cards.map(card => <button key={card.id} type="button" aria-expanded={active?.id === card.id}
+      {cards.map(card => <button key={card.id} type="button" aria-expanded={active?.id === card.id}
         id={headingId + "-" + card.id} aria-controls={active?.id === card.id ? headingId + "-card" : undefined}
         className={highlight === card.id ? "u4-highlight" : ""} onClick={() => onOpen(card.id)}>
         {card.title}{highlight === card.id && <small> · 相關線索</small>}
@@ -184,7 +185,7 @@ function CardReader({ station, active, highlight, onOpen, onClose, events, commi
         }}>收起資料卡</button>
         {active.copy.map(copy => <p key={copy}>{copy}</p>)}
       </div>
-      <CardGraphic card={active} />
+      {active === streetlightCase ? <StreetlightGraphic /> : <CardGraphic card={active} />}
       <div className="civ-think">
         <p><b>閱讀時想一想</b> {active.prompt}</p>
         <details onToggle={event => {
@@ -203,7 +204,7 @@ function CardReader({ station, active, highlight, onOpen, onClose, events, commi
 function logCard(station: Station, id: string, events: LearningEvent[], commit: WorkProps["commit"]) {
   const views = events.filter(event => event.taskId === station.id && event.itemId === id &&
     (event.type === "resource_open" || event.type === "resource_revisit"));
-  if (views.length < 2) commit([{ type: views.length ? "resource_revisit" : "resource_open",
+  return views.length >= 2 || commit([{ type: views.length ? "resource_revisit" : "resource_open",
     taskId: station.id, conceptId: station.id, itemId: id }]);
 }
 
@@ -215,13 +216,29 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
   const [review, setReview] = useState(Boolean(completed));
   const [selected, setSelected] = useState("");
   const [highlight, setHighlight] = useState("");
+  const streetlightKey = studentKey + ":pre:streetlight-read";
+  const [streetlightRead, setStreetlightRead] = useState(() => readDraft(streetlightKey, false));
   const page = useHeadingFocus();
   const cardFocus = useHeadingFocus();
   const station = stations[index];
   const attempts = (id: string) => events.filter(e => e.type === "answer" && e.itemId === id);
-  const ready = station.tools.every(tool => attempts(tool.id).length);
   const correct = station.tools.every(tool => attempts(tool.id).at(-1)?.correct);
-  const active = station.cards.find(card => card.id === selected);
+  const isDuties = station.id === "duties";
+  const readingCards = isDuties ? station.cards.slice(0, 2).map(card => card.id === "rights"
+    ? { ...card, reference: "因為這些是人民依法受到保障、能夠享有或主張的事。" } : card) : station.cards;
+  const active = readingCards.find(card => card.id === selected);
+  const toolsOpen = !isDuties || done(station) || Boolean(attempts("rights-venn").length) || readingCards.every(card =>
+    events.some(event => event.taskId === station.id && event.itemId === card.id &&
+      (event.type === "resource_open" || event.type === "resource_revisit")));
+  const showStreetlight = isDuties && (correct || done(station));
+  const ready = isDuties ? done(station) || (correct && streetlightRead) : station.tools.every(tool => attempts(tool.id).length);
+
+  // Previously submitted service-flow attempts remain part of existing learning reports.
+  const reviewScores = stations.map(item => {
+    const toolIds = item.tools.map(tool => tool.id);
+    if (item.id === "duties" && attempts("service-flow").length) toolIds.push("service-flow");
+    return { label: concepts[item.id], points: toolIds.filter(id => attempts(id).at(-1)?.correct).length, total: toolIds.length };
+  });
 
   function selectStation(nextIndex: number) {
     setSelected("");
@@ -232,7 +249,13 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
   }
 
   function openCard(id: string, fromHint = false) {
-    if (id !== selected || fromHint) logCard(station, id, events, commit);
+    if (id !== selected || fromHint) {
+      const saved = logCard(station, id, events, commit);
+      if (id === streetlightCase.id && isDuties && saved) {
+        saveDraft(streetlightKey, true);
+        setStreetlightRead(true);
+      }
+    }
     setSelected(id);
     setHighlight(fromHint ? id : "");
     cardFocus.focus();
@@ -263,13 +286,12 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
       <p>你已完成四站探索。</p>
       <p>查閱 {new Set(events.filter(event => event.type === "resource_open").map(event => event.itemId)).size} 張資料卡。</p>
       <ul className="civ-overview">
-        {stations.map(item => <li key={item.id}><b>{item.title}</b><span>
-          {item.tools.every(tool => attempts(tool.id).at(-1)?.correct)
+        {stations.map((item, i) => <li key={item.id}><b>{item.title}</b><span>
+          {reviewScores[i].points === reviewScores[i].total
             ? "最近一次整理正確" : "已提交整理，可再回看資料"}
         </span></li>)}
       </ul>
-      <Certificate studentKey={studentKey} completion={completed} mode="pre"
-        scores={stations.map(item => ({ label: concepts[item.id], points: item.tools.filter(tool => attempts(tool.id).at(-1)?.correct).length, total: item.tools.length }))}
+      <Certificate studentKey={studentKey} completion={completed} mode="pre" scores={reviewScores}
         summary="課前整理｜各站最近一次答對的工具數" />
     </section> : <section key={station.id} className="u4-panel civ-station" aria-labelledby="civ-station-title">
       <h2 ref={page.heading} id="civ-station-title" tabIndex={-1}>{station.title}</h2>
@@ -278,14 +300,14 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
         <div><p>{station.situation}</p>{station.prompt && <p><b>{station.prompt}</b></p>}</div>
         <OpeningGraphic kind={station.id} />
       </div>}
-      <div className="civ-workbench">
+      <div className={"civ-workbench" + (isDuties ? " civ-duties-workbench" : "")}>
         <aside className="civ-reading" aria-label="閱讀資料">
-          <h3>閱讀資料</h3>
-          <CardReader station={station} active={active} highlight={highlight} heading={cardFocus.heading}
+          <h3>{isDuties ? "閱讀資料卡 1、2" : "閱讀資料"}</h3>
+          <CardReader station={station} cards={readingCards} active={active} highlight={highlight} heading={cardFocus.heading}
             onOpen={id => openCard(id)} onClose={() => { setSelected(""); setHighlight(""); }} events={events} commit={commit} />
         </aside>
         <div className="civ-work-tools">
-          {station.tools.map(tool => <ConceptTool key={tool.id} tool={tool} recordKey={studentKey + ":pre:" + tool.id}
+          {toolsOpen ? station.tools.map(tool => <ConceptTool key={tool.id} tool={tool} recordKey={studentKey + ":pre:" + tool.id}
             attempts={attempts(tool.id)} cardTitle={id => station.cards.find(card => card.id === id)?.title}
             openCard={id => openCard(id, true)}
             onHint={(word, level, source) => {
@@ -296,11 +318,19 @@ function Exploration({ studentKey, events, commit }: WorkProps) {
             }}
             onSubmit={(placements, correct) => commit([{ type: "answer", taskId: station.id, conceptId: station.id,
               itemId: tool.id, result: JSON.stringify(placements), attempt: attempts(tool.id).length + 1, correct,
-              hintUsed: events.some(e => e.type === "hint" && e.itemId?.startsWith(tool.id + ".")) }])} />)}
+              hintUsed: events.some(e => e.type === "hint" && e.itemId?.startsWith(tool.id + ".")) }])} />)
+            : <p className="u4-note">先開啟前兩張資料卡，再用維恩圖整理。</p>}
         </div>
       </div>
+      {showStreetlight && <section className="civ-reading civ-streetlight-reader" aria-labelledby="civ-streetlight-reading">
+        {correct && <p className="u4-feedback u4-ok">接受國民教育同時具有權利與義務的性質。</p>}
+        <h3 id="civ-streetlight-reading">閱讀資料卡 3</h3>
+        <CardReader station={station} cards={[streetlightCase]} active={selected === streetlightCase.id ? streetlightCase : undefined}
+          heading={cardFocus.heading} onOpen={id => openCard(id)} onClose={() => setSelected("")} events={events} commit={commit} />
+      </section>}
       {ready && <div className="civ-takeaway">
-        {correct && <><h3>這一站的概念整理</h3><p>{station.takeaway}</p>
+        {correct && (!isDuties || streetlightRead) && <><h3>這一站的概念整理</h3><p>{station.takeaway}</p>
+          {isDuties && <p><small>基本權利不是完成義務後才能換得的獎勵。</small></p>}
           {station.extra && <details><summary>{station.extra.title}</summary><p>{station.extra.text}</p></details>}</>}
         <button type="button" className="u4-button" onClick={advance}>{completed ? "返回課前回顧" : "繼續學習"}</button>
       </div>}

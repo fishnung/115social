@@ -21,6 +21,24 @@ export function CardGraphic({ card }: { card: Card }) {
   </figure>;
 }
 
+export function StreetlightGraphic() {
+  return <figure className="civ-streetlight-art" aria-label="路燈修復前後對照。故障時燈不亮，維修後同一條路有照明。">
+    {[false, true].map(lit => <div key={String(lit)}>
+      <svg viewBox="0 0 240 144" aria-hidden="true">
+        <rect width="240" height="144" fill="#223b53" />
+        <path d="M0 100H240V144H0Z" fill="#495b66" />
+        <path d="M0 124H240" stroke="#b6c2bc" strokeWidth="2" strokeDasharray="14 11" />
+        <path d="M16 100V65L39 49 62 65V100M182 100V73L203 57 224 73V100" fill="#334c5b" />
+        {lit && <path d="M119 43H139L196 126H65Z" fill="#fff0a6" opacity=".58" />}
+        <path d="M91 109V55Q91 35 110 35H129" fill="none" stroke="#bed0d3" strokeWidth="6" />
+        <path d="M115 34H137L143 44H112Z" fill={lit ? "#ffed9f" : "#789099"} />
+        <circle cx="181" cy="24" r="8" fill="#d9e8e4" />
+      </svg>
+      <b>{lit ? "修復後 · 恢復照明" : "故障時 · 路燈不亮"}</b>
+    </div>)}
+  </figure>;
+}
+
 export function OpeningGraphic({ kind }: { kind: Concept }) {
   if (kind !== "norms" && kind !== "government") return null;
   return <figure className="civ-opening" aria-label={kind === "norms" ? "車輛停在門口附近，住戶希望保留進出空間" : "校門口路口，行人穿越道靠近車道"}>
