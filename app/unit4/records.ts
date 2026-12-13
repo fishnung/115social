@@ -135,3 +135,17 @@ export function createUnitRecords<Unit extends string, Topic extends string>(uni
 
 export const { readEvents, saveEvents, readDraft, saveDraft, pendingEvents, flushEvents, syncConfigured, unitStorageEvent } =
   createUnitRecords<"G5U4", Concept>("G5U4", syncEndpoint);
+
+export function clearLocalTestRecords() {
+  const student = "501-99";
+  const prefix = "115social:G5U4:";
+  const eventKeys = `${prefix}event:${student}:`;
+  const draftKeys = [`${prefix}draft:${student}:`, `${prefix}draft:${student}pre`, `${prefix}draft:${student}post`];
+  const receipts = new Set(readEvents(student).map(event => `${prefix}receipt:${event.id}`));
+  const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+  for (const key of keys) {
+    if (key && (key.startsWith(eventKeys) || draftKeys.some(start => key.startsWith(start)) || receipts.has(key))) {
+      localStorage.removeItem(key);
+    }
+  }
+}

@@ -300,7 +300,7 @@ test("本機佇列保留離線及回執不完整的事件，收到相符回執�
   const context = vm.createContext({
     Event, window: browser, navigator, crypto: { randomUUID },
     localStorage: { get length() { return local.size; }, key: (i) => [...local.keys()][i],
-      getItem: (key) => local.get(key), setItem: (key, value) => local.set(key, value) },
+      getItem: (key) => local.get(key), setItem: (key, value) => local.set(key, value), removeItem: (key) => local.delete(key) },
     document: { body: { append() {} }, createElement(type) {
       return {
         append(field) { this.field = field; },
@@ -338,4 +338,17 @@ test("本機佇列保留離線及回執不完整的事件，收到相符回執�
   assert.equal(repository.pendingEvents("501-99").length, 0);
   assert.equal(repository.readEvents("501-99").length, 1);
   assert.equal(repository.readEvents("501-98").length, 0);
+  repository.saveEvents("501-99", "post", [{ type: "resource_open", taskId: "land", itemId: "profile" }]);
+  repository.saveEvents("501-98", "pre", [{ type: "resource_open", taskId: "land", itemId: "profile" }]);
+  const drafts = ["501-99:pre:review-open", "501-99:post:challenge", "501-99preL-map", "501-99post:clue:land"];
+  for (const draft of drafts) local.set(`115social:G5U4:draft:${draft}`, "true");
+  local.set("115social:G5U4:draft:501-98preL-map", "true");
+  vm.runInContext("clearLocalTestRecords()", context);
+  assert.equal(repository.readEvents("501-99").length, 0);
+  assert.equal(repository.pendingEvents("501-99").length, 0);
+  assert.equal(repository.readEvents("501-98").length, 1);
+  assert.equal(preview.readEvents("601-99").length, 1);
+  for (const draft of drafts) assert.equal(local.has(`115social:G5U4:draft:${draft}`), false);
+  assert.equal(local.has("115social:G5U4:draft:501-98preL-map"), true);
+  assert.equal(local.has(`115social:G5U4:receipt:${posts[0][0]}`), false);
 });
