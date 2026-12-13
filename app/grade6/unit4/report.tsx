@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { LearningEvent, Mode } from "./records";
+import { scorePercent } from "./assessment";
 
 export type StationScore = { label: string; points: number; total: number };
 
@@ -51,8 +52,8 @@ function drawRadar(ctx: CanvasRenderingContext2D, scores: StationScore[]) {
   scores.forEach((score, index) => ctx.fillText("第 " + (index + 1) + " 站", positions[index][0], positions[index][1]));
 }
 
-export function Certificate({ studentKey, completion, mode, summary, scores }: {
-  studentKey: string; completion: LearningEvent; mode: Mode; summary: string; scores: StationScore[];
+export function Certificate({ studentKey, completion, mode, summary, scores, chartNote }: {
+  studentKey: string; completion: LearningEvent; mode: Mode; summary: string; scores: StationScore[]; chartNote?: string;
 }) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -60,7 +61,7 @@ export function Certificate({ studentKey, completion, mode, summary, scores }: {
   const title = mode === "pre" ? "自主探索完成證書" : "概念挑戰完成證書";
   const date = new Intl.DateTimeFormat("zh-TW", { dateStyle: "long", timeZone: "Asia/Taipei" }).format(new Date(completion.at));
   const number = "G6U4-" + completion.id.slice(0, 8).toUpperCase();
-  const signature = JSON.stringify([name.trim(), summary, scores]);
+  const signature = JSON.stringify([name.trim(), summary, scores, chartNote, date, number]);
   useEffect(() => () => { if (image) URL.revokeObjectURL(image.url); }, [image]);
 
   function prepareImage() {
@@ -95,13 +96,15 @@ export function Certificate({ studentKey, completion, mode, summary, scores }: {
     line("生活中的規範與運作", 800, 422, 39);
     line("學習結果報告｜四站雷達圖", 470, 474, 30);
     drawRadar(ctx, scores);
-    line(summary, 890, 513, 30, "left", 540);
+    line(summary, 890, chartNote ? 488 : 513, 30, "left", 540);
+    if (chartNote) line(chartNote, 890, 525, 25, "left", 540);
     scores.forEach(({ label, points, total }, index) => {
       const y = 583 + 82 * index;
       ctx.fillStyle = index % 2 ? "#eeeedb" : "#e3f0e7";
       ctx.fillRect(890, y - 39, 542, 60);
-      line("第 " + (index + 1) + " 站 · " + label, 913, y, 28, "left", 390);
-      line(points + "／" + total, 1406, y, 28, "right", 78);
+      line("第 " + (index + 1) + " 站 · " + label, 913, y, 28, "left", chartNote ? 295 : 390);
+      const value = chartNote ? `${scorePercent(points, total)}%（${points}／${total}）` : `${points}／${total}`;
+      line(value, 1406, y, 28, "right", chartNote ? 180 : 78);
     });
     line(studentKey + "　·　" + date + "　·　" + number, 800, 1013, 26);
     canvas.toBlob(blob => {

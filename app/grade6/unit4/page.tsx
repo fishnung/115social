@@ -7,7 +7,7 @@ import { concepts, core, scenario, stations, streetlightCase } from "./content";
 import type { Card, Question, Station } from "./content";
 import { CardGraphic, OpeningGraphic, ScenarioEvidence, StreetlightGraphic } from "./visuals";
 import { Certificate, type StationScore } from "./report";
-import { createRound, getRoundResults, type Round } from "./assessment";
+import { createRound, getRoundResults, meetsPassingScore, passingScore, scorePercent, stationResult, type Round } from "./assessment";
 import { flushEvents, pendingEvents, readDraft, readEvents, saveDraft, saveEvents, syncConfigured, unitStorageEvent } from "./records";
 import type { EventInput, LearningEvent, Mode } from "./records";
 import "../../unit4/unit4.css";
@@ -42,7 +42,7 @@ export default function Grade6Unit4() {
   const progress = Math.floor(100 * (assessment
     ? (assessment.results.length ? 1 : (assessment.firstAnswers?.size ?? 0) / questions.length)
     : completedStations / stations.length));
-  const reportReady = Boolean(completion && (mode === "pre" || assessment?.results.length));
+  const reportReady = Boolean(completion && (mode === "pre" || assessment?.firstPassingRound));
 
   useEffect(() => {
     const refresh = () => {
@@ -428,7 +428,7 @@ function AssessmentForm({ round, locked, save, submit }: {
 function Challenge({ mode, studentKey, events, commit, assessment, mapRef }: WorkProps & {
   assessment: ReturnType<typeof getRoundResults>; mapRef: MapRef;
 }) {
-  const { results, lastRecorded, firstAnswers } = assessment;
+  const { results, lastRecorded, firstAnswers, firstPassingRound, bestPoints } = assessment;
   const latest = results.at(-1);
   const completed = events.find(event => event.type === "stage_complete");
   const draftKey = studentKey + ":post:assessment";
@@ -443,11 +443,10 @@ function Challenge({ mode, studentKey, events, commit, assessment, mapRef }: Wor
     } }
     : undefined;
 
-  const scores: StationScore[] = latest ? stations.map(station => {
-    const entries = questions.filter(question => question.concept === station.id);
-    return { label: concepts[station.id], points: entries.filter(q => latest.answers.get(q.id)?.correct).length, total: entries.length };
-  }) : [];
-  const percent = (points: number) => Math.round(points * 100 / questions.length);
+  const scores: StationScore[] = latest ? stations.map(station => ({
+    label: concepts[station.id], ...stationResult(results, questions, station.id),
+  })) : [];
+  const percent = (points: number) => scorePercent(points, questions.length);
 
   function saveRound(next: Round) {
     setDraft(next);
@@ -464,7 +463,9 @@ function Challenge({ mode, studentKey, events, commit, assessment, mapRef }: Wor
           event.taskId === question.concept && (!latest || event.at >= latest.date)),
       };
     });
-    if (!completed) inputs.push({ type: "stage_complete", taskId: "unit" });
+    const points = questions.filter(question => current.number === 1 && firstAnswers?.has(question.id)
+      ? firstAnswers.get(question.id)?.correct : current.values[question.id] === question.answer).length;
+    if (!completed && meetsPassingScore(points, questions.length)) inputs.push({ type: "stage_complete", taskId: "unit" });
     if (!commit(inputs)) return;
     saveRound({ ...current, values: {} });
     assessmentFocus.go();
@@ -491,9 +492,11 @@ function Challenge({ mode, studentKey, events, commit, assessment, mapRef }: Wor
       missions={stations.map(() => ({ available: Boolean(latest), status: latest ? "回看資料" : "檢核後開放" }))} />
     <section className="u4-panel" id="civ-assessment" ref={assessmentFocus.target} tabIndex={-1} aria-labelledby="civ-assessment-title">
       <div className="u4-station-header civ-banner" data-civic="norms"><h2 id="civ-assessment-title">課後概念檢核</h2></div>
+      <p>任一輪達 {passingScore} 分（12 題答對至少 10 題），即可輸出證書與學習報告。</p>
       {latest && <div className="civ-score" aria-live="polite">
-        <div><strong>{percent(latest.points)}</strong><span>／100 分</span></div>
+        <div>最近一輪 <strong>{percent(latest.points)}</strong><span>／100 分</span></div>
         <p>最近一次答對 {latest.points}／12 題 · 已完成 {results.length} 輪</p>
+        <p>最高 {percent(bestPoints)} 分 · {firstPassingRound ? "已達證書門檻" : "可回看資料卡，再挑戰證書門檻"}</p>
       </div>}
       {round ? <AssessmentForm key={round.number} round={round} locked={round.number === 1 ? firstAnswers : undefined}
         save={saveRound} submit={submitRound} /> : <>
@@ -528,15 +531,17 @@ function Challenge({ mode, studentKey, events, commit, assessment, mapRef }: Wor
         })}
         <a className="u4-button u4-secondary" href="#civ-assessment">回到概念檢核</a>
       </section>
-      {completed && <section className="u4-panel civ-review" id="civ-finish" aria-labelledby="civ-post-review" tabIndex={-1}>
+      {completed && firstPassingRound && <section className="u4-panel civ-review" id="civ-finish" aria-labelledby="civ-post-review" tabIndex={-1}>
         <div className="u4-station-header civ-banner" data-civic="civic"><h2 id="civ-post-review">我的課後學習回顧</h2></div>
+        <p>四站雷達圖彙整已送出的 {results.length} 輪作答。每站以歷次答對總題數除以該站歷次作答總題數。</p>
         <ul className="civ-overview">{scores.map(score => <li key={score.label}>
-          <b>{score.label}</b><span>{score.points === score.total ? "目前已掌握" : "可再補強"} · {score.points}／{score.total}</span>
+          <b>{score.label}</b><span>累計答對 {score.points}／{score.total} 題（{scorePercent(score.points, score.total)}%）</span>
         </li>)}</ul>
-        <Certificate studentKey={studentKey} completion={completed} mode="post" scores={scores}
-          summary={`最近一輪 ${percent(latest.points)} 分（${latest.points}／12）｜共 ${results.length} 輪`} />
+        <Certificate studentKey={studentKey} completion={{ ...completed, at: firstPassingRound.date }} mode="post" scores={scores}
+          summary={`最高 ${percent(bestPoints)} 分｜最近一輪 ${percent(latest.points)} 分`}
+          chartNote={`彙整 ${results.length} 輪 · 四站累計答對率`} />
       </section>}
-      {!completed && !round && <section className="u4-panel">
+      {!completed && firstPassingRound && <section className="u4-panel">
         <button type="button" className="u4-button" onClick={() => commit([{ type: "stage_complete", taskId: "unit" }])}>
           查看課後學習報告
         </button>

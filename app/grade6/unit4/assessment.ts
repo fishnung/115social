@@ -1,4 +1,4 @@
-import type { Question } from "./content";
+import type { Concept, Question } from "./content";
 import type { LearningEvent } from "./records";
 
 export type Round = {
@@ -8,6 +8,16 @@ export type Round = {
   options: Record<string, number[]>;
   values: Record<string, number>;
 };
+
+export const passingScore = 80;
+
+export function meetsPassingScore(points: number, total: number) {
+  return points * 100 >= passingScore * total;
+}
+
+export function scorePercent(points: number, total: number) {
+  return Math.round(points * 100 / total);
+}
 
 function reorder<T>(order: T[]) {
   const result = [...order];
@@ -46,5 +56,16 @@ export function getRoundResults(events: LearningEvent[], questions: Question[]) 
       number, answers, points: [...answers.values()].filter(answer => answer.correct).length,
       date: [...answers.values()].at(-1)!.at,
     }));
-  return { results, lastRecorded: Math.max(0, ...byRound.keys()), firstAnswers: byRound.get(1) };
+  return {
+    results,
+    firstPassingRound: results.find(round => meetsPassingScore(round.points, questions.length)),
+    bestPoints: results.reduce((best, round) => Math.max(best, round.points), 0),
+    lastRecorded: Math.max(0, ...byRound.keys()), firstAnswers: byRound.get(1),
+  };
+}
+
+export function stationResult(results: ReturnType<typeof getRoundResults>["results"], questions: Question[], concept: Concept) {
+  const items = questions.filter(question => question.concept === concept);
+  const points = results.reduce((total, round) => total + items.filter(item => round.answers.get(item.id)?.correct).length, 0);
+  return { points, total: items.length * results.length };
 }

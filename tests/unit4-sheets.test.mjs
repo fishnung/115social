@@ -7,7 +7,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { challenge, concepts, names, stations, warmups } from "../app/unit4/content.ts";
 import { checkCount, learningResults, passingScore } from "../app/unit4/results.ts";
 import * as grade6 from "../app/grade6/unit4/content.ts";
-import { createRound, getRoundResults } from "../app/grade6/unit4/assessment.ts";
+import { createRound, getRoundResults, meetsPassingScore, stationResult } from "../app/grade6/unit4/assessment.ts";
 
 const code = readFileSync(new URL("../google-apps-script/unit4/Code.gs", import.meta.url), "utf8");
 const htmlOutput = (html) => ({ html, setXFrameOptionsMode() { return this; } });
@@ -141,6 +141,25 @@ test("六年級十二題洗牌重答保留題目代碼、各輪答案與分數",
   assert.deepEqual(results.map(round => [round.number, round.points]), [[1, 5], [2, 10]]);
   assert.equal(firstAnswers.get(core[0].id).id, initial[0].id);
   assert.equal(results[1].answers.get(core[0].id).id, correction[0].id);
+});
+
+test("六年級任一完整輪達 80 分即可領證，四站成果彙整所有已完成輪次", () => {
+  const questions = [...grade6.core, ...grade6.scenario];
+  const answers = (attempt, missed) => questions.map(question => event({
+    stage: "post", taskId: question.id.startsWith("K") ? "core" : "scenario", itemId: question.id, type: "answer",
+    attempt, correct: !missed.includes(question.id),
+  }));
+  const first = answers(1, ["K1", "K2", "S1"]);
+  const second = answers(2, ["K3", "K4"]);
+  const third = answers(3, ["K5", "K6", "S3"]);
+  assert.equal(meetsPassingScore(4, 5), true);
+  assert.equal(getRoundResults([...first, ...second.slice(0, 9)], questions).firstPassingRound, undefined);
+  const report = getRoundResults([...first, ...second, ...third, ...answers(4, []).slice(0, 11)], questions);
+  assert.equal(report.firstPassingRound.number, 2);
+  assert.equal(report.bestPoints, 10);
+  assert.equal(report.results.at(-1).points, 9);
+  assert.deepEqual(grade6.stations.map(station => stationResult(report.results, questions, station.id)),
+    [{ points: 6, total: 9 }, { points: 7, total: 9 }, { points: 6, total: 9 }, { points: 9, total: 9 }]);
 });
 
 test("原共用指令碼仍接受舊測試版的六年級紀錄", () => {
