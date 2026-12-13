@@ -1,4 +1,4 @@
-import type { Concept, Question } from "./content";
+import type { Concept, Question, Station } from "./content";
 import type { LearningEvent } from "./records";
 
 export type Round = {
@@ -68,4 +68,13 @@ export function stationResult(results: ReturnType<typeof getRoundResults>["resul
   const items = questions.filter(question => question.concept === concept);
   const points = results.reduce((total, round) => total + items.filter(item => round.answers.get(item.id)?.correct).length, 0);
   return { points, total: items.length * results.length };
+}
+
+export function explorationResult(events: LearningEvent[], station: Station) {
+  const tools = new Set(station.tools.map(tool => tool.id));
+  // Include submissions made before the public services tool was removed.
+  if (station.id === "duties") tools.add("service-flow");
+  const attempts = events.filter(event => event.stage === "pre" && event.type === "answer" &&
+    event.taskId === station.id && event.itemId && tools.has(event.itemId));
+  return { points: attempts.filter(event => event.correct === true).length, total: attempts.length };
 }

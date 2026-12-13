@@ -31,7 +31,7 @@ function drawRadar(ctx: CanvasRenderingContext2D, scores: StationScore[]) {
     ctx.lineTo(centerX + x * radius, centerY + y * radius);
     ctx.stroke();
   }
-  const values = scores.map(score => score.points / score.total);
+  const values = scores.map(score => score.total ? score.points / score.total : 0);
   polygon(values);
   ctx.fillStyle = "#2a8c7970";
   ctx.fill();
@@ -39,6 +39,7 @@ function drawRadar(ctx: CanvasRenderingContext2D, scores: StationScore[]) {
   ctx.lineWidth = 5;
   ctx.stroke();
   values.forEach((value, index) => {
+    if (!scores[index].total) return;
     const [x, y] = axes[index];
     ctx.beginPath();
     ctx.arc(centerX + radius * value * x, centerY + radius * value * y, 7, 0, Math.PI * 2);
@@ -103,7 +104,7 @@ export function Certificate({ studentKey, completion, mode, summary, scores, cha
       ctx.fillStyle = index % 2 ? "#eeeedb" : "#e3f0e7";
       ctx.fillRect(890, y - 39, 542, 60);
       line("第 " + (index + 1) + " 站 · " + label, 913, y, 28, "left", chartNote ? 295 : 390);
-      const value = chartNote ? `${scorePercent(points, total)}%（${points}／${total}）` : `${points}／${total}`;
+      const value = total ? `${scorePercent(points, total)}%（${points}／${total}）` : "無提交紀錄";
       line(value, 1406, y, 28, "right", chartNote ? 180 : 78);
     });
     line(studentKey + "　·　" + date + "　·　" + number, 800, 1013, 26);

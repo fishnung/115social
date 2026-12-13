@@ -7,7 +7,7 @@ import { concepts, core, scenario, stations, streetlightCase } from "./content";
 import type { Card, Question, Station } from "./content";
 import { CardGraphic, OpeningGraphic, ScenarioEvidence, StreetlightGraphic } from "./visuals";
 import { Certificate, type StationScore } from "./report";
-import { createRound, getRoundResults, meetsPassingScore, passingScore, scorePercent, stationResult, type Round } from "./assessment";
+import { createRound, explorationResult, getRoundResults, meetsPassingScore, passingScore, scorePercent, stationResult, type Round } from "./assessment";
 import { flushEvents, pendingEvents, readDraft, readEvents, saveDraft, saveEvents, syncConfigured, unitStorageEvent } from "./records";
 import type { EventInput, LearningEvent, Mode } from "./records";
 import "../../unit4/unit4.css";
@@ -284,12 +284,7 @@ function Exploration({ mode, studentKey, events, commit, mapRef }: WorkProps & {
   const showStreetlight = isDuties && (correct || done(station));
   const ready = isDuties ? done(station) || (correct && streetlightRead) : station.tools.every(tool => attempts(tool.id).length);
 
-  // Previously submitted service-flow attempts remain part of existing learning reports.
-  const reviewScores = stations.map(item => {
-    const toolIds = item.tools.map(tool => tool.id);
-    if (item.id === "duties" && attempts("service-flow").length) toolIds.push("service-flow");
-    return { label: concepts[item.id], points: toolIds.filter(id => attempts(id).at(-1)?.correct).length, total: toolIds.length };
-  });
+  const reviewScores = stations.map(item => ({ label: concepts[item.id], ...explorationResult(events, item) }));
 
   function selectStation(nextIndex: number) {
     setSelected("");
@@ -379,14 +374,15 @@ function Exploration({ mode, studentKey, events, commit, mapRef }: WorkProps & {
       <div className="u4-station-header civ-banner" data-civic="civic"><h2 id="civ-pre-review">我的課前學習回顧</h2></div>
       <p>你已完成四站探索。</p>
       <p>查閱 {new Set(events.filter(event => event.type === "resource_open").map(event => event.itemId)).size} 張資料卡。</p>
+      <p>四站雷達圖包含第一次整理與歷次修正。每站以「整份整理正確的次數 ÷ 累計提交次數」計算。</p>
       <ul className="civ-overview">
-        {stations.map((item, i) => <li key={item.id}><b>{item.title}</b><span>
-          {reviewScores[i].points === reviewScores[i].total
-            ? "最近一次整理正確" : "已提交整理，可再回看資料"}
+        {reviewScores.map((score, i) => <li key={score.label}><b>{stations[i].title}</b><span>
+          {score.total ? `累計整理正確 ${score.points}／${score.total} 次（${scorePercent(score.points, score.total)}%）` : "尚無提交紀錄"}
         </span></li>)}
       </ul>
       <Certificate studentKey={studentKey} completion={completed} mode="pre" scores={reviewScores}
-        summary="課前整理｜各站最近一次答對的工具數" />
+        summary={`課前整理｜共提交 ${reviewScores.reduce((total, score) => total + score.total, 0)} 次`}
+        chartNote="四站累計正確率 · 含首次與歷次修正" />
     </section>}
   </>;
 }

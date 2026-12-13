@@ -7,7 +7,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { challenge, concepts, names, stations, warmups } from "../app/unit4/content.ts";
 import { checkCount, learningResults, passingScore } from "../app/unit4/results.ts";
 import * as grade6 from "../app/grade6/unit4/content.ts";
-import { createRound, getRoundResults, meetsPassingScore, stationResult } from "../app/grade6/unit4/assessment.ts";
+import { createRound, explorationResult, getRoundResults, meetsPassingScore, stationResult } from "../app/grade6/unit4/assessment.ts";
 
 const code = readFileSync(new URL("../google-apps-script/unit4/Code.gs", import.meta.url), "utf8");
 const htmlOutput = (html) => ({ html, setXFrameOptionsMode() { return this; } });
@@ -172,6 +172,22 @@ test("原共用指令碼仍接受舊測試版的六年級紀錄", () => {
   context.persist_({ version: 1, events });
   const stored = sheets.get("U4_作答紀錄").rows.slice(1);
   assert.deepEqual(stored.map(row => row.slice(2, 4)), [["G5U4", "501-99"], ["G6U4", "601-99"]]);
+});
+
+test("六年級課前各站包含首次、修正與舊工具的已提交紀錄", () => {
+  const [norms, duties, government] = grade6.stations;
+  const answer = (station, itemId, attempt, correct, fields) => event({
+    taskId: station.id, itemId, type: "answer", attempt, correct, ...fields,
+  });
+  const evidence = [
+    answer(norms, "norms-venn", 1, false), answer(norms, "norms-venn", 2, true),
+    answer(duties, "rights-venn", 1, false), answer(duties, "rights-venn", 2, false), answer(duties, "rights-venn", 3, true),
+    answer(duties, "service-flow", 1, true), answer(duties, "rights-venn", 4, true, { stage: "post" }),
+    answer(duties, "rights-venn", 5, true, { type: "hint" }),
+  ];
+  assert.deepEqual(explorationResult(evidence, norms), { points: 1, total: 2 });
+  assert.deepEqual(explorationResult(evidence, duties), { points: 2, total: 4 });
+  assert.deepEqual(explorationResult(evidence, government), { points: 0, total: 0 });
 });
 
 test("六年級四站、十二題與專用接收程式一致", () => {
