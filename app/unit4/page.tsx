@@ -33,10 +33,11 @@ function learningProgress(events: LearningEvent[], mode: Mode | null) {
   const checkpointProgress = checkpoint.filter(item => answered.has(item.id)).length / checkpoint.length;
   const checkpointDone = checkpointProgress === 1;
   const results = learningResults(current, mode ?? "pre");
-  const certificateReady = mode === "post" && checkpointDone && stationCount === stations.length && Boolean(stageCompletion) && results.passed;
+  const tasksDone = checkpointDone && stationCount === stations.length;
+  const reportReady = tasksDone && (mode === "pre" || (Boolean(stageCompletion) && results.passed));
   const steps = 1 + stations.length + Number(mode === "pre");
   const finished = checkpointProgress + stationCount + Number(mode === "pre" && Boolean(stageCompletion));
-  return { current, completed, stageCompletion, checkpointDone, certificateReady, results, percentage: Math.floor(100 * finished / steps) };
+  return { current, completed, stageCompletion, checkpointDone, tasksDone, reportReady, results, percentage: Math.floor(100 * finished / steps) };
 }
 
 export default function Unit4() {
@@ -48,6 +49,7 @@ export default function Unit4() {
   const [online, setOnline] = useState(true);
   const [syncError, setSyncError] = useState(false);
   const [error, setError] = useState("");
+  const [preReviewOpen, setPreReviewOpen] = useState(false);
   const working = useRef<HTMLDivElement>(null);
   const entry = useRef<HTMLElement>(null);
   const progress = learningProgress(events, mode);
@@ -87,6 +89,7 @@ export default function Unit4() {
       const key = "501-" + value.padStart(2, "0");
       setEvents(readEvents(key));
       setPending(pendingEvents(key).length);
+      setPreReviewOpen(mode === "pre" && readDraft<boolean>(key + ":pre:review-open", false));
       setStudentKey(key);
       setError("");
       requestAnimationFrame(() => working.current?.focus());
@@ -105,13 +108,28 @@ export default function Unit4() {
     }
   }
 
+  function openPreReview() {
+    setPreReviewOpen(true);
+    saveDraft(studentKey + ":pre:review-open", true);
+  }
+
   return <main className="u4" style={{ "--u4-landscape": landscape } as CSSProperties}>
     <nav className="u4-topbar" aria-label="第四單元導覽">
       <div className="u4-wrap u4-topbar-inner">
         <div className="u4-tabs">
           <a href={`${basePath}/courses/`}>課程入口</a>
           {studentKey && <a href="#u4-missions">任務地圖</a>}
-          {studentKey && progress.certificateReady && <a href="#u4-finish">結業站</a>}
+          {studentKey && progress.reportReady && <a href="#u4-finish" onClick={event => {
+            if (mode !== "pre" || preReviewOpen || progress.stageCompletion || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            openPreReview();
+            requestAnimationFrame(() => {
+              if (window.location.hash !== "#u4-finish") window.location.hash = "u4-finish";
+              const report = document.getElementById("u4-finish");
+              report?.focus({ preventScroll: true });
+              report?.scrollIntoView({ block: "start" });
+            });
+          }}>結業站</a>}
         </div>
         {studentKey && mode && <div className="u4-progress" role="progressbar" aria-label={`${modeName[mode]}探索進度`}
           aria-valuenow={progress.percentage} aria-valuemin={0} aria-valuemax={100}>
@@ -162,7 +180,8 @@ export default function Unit4() {
     </section>
     {error && <p className="u4-wrap u4-hint" role="alert">{error}</p>}
     {mode && studentKey && <div className="u4-wrap u4-work" ref={working} tabIndex={-1}>
-      <LearningFlow key={studentKey + mode} mode={mode} studentKey={studentKey} events={events} commit={commit} progress={progress} />
+      <LearningFlow key={studentKey + mode} mode={mode} studentKey={studentKey} events={events} commit={commit} progress={progress}
+        preReviewOpen={preReviewOpen} openPreReview={openPreReview} />
     </div>}
     <footer className="u4-footer">
       <div className="u4-wrap">115 社會自主學習網 · 土地的利用與變遷</div>
@@ -170,8 +189,10 @@ export default function Unit4() {
   </main>;
 }
 
-function LearningFlow({ mode, studentKey, events, commit, progress }: WorkProps & { progress: ReturnType<typeof learningProgress> }) {
-  const { current, completed, stageCompletion, checkpointDone, certificateReady, results } = progress;
+function LearningFlow({ mode, studentKey, events, commit, progress, preReviewOpen, openPreReview }: WorkProps & {
+  progress: ReturnType<typeof learningProgress>; preReviewOpen: boolean; openPreReview: () => void;
+}) {
+  const { current, completed, stageCompletion, checkpointDone, tasksDone, reportReady, results } = progress;
   const records = (id: string) => current.filter(event => event.itemId === id && event.type === "answer");
   const done = (id: string) => completed.has(id);
   const next = stations.find(station => !done(station.id))?.id;
@@ -182,10 +203,7 @@ function LearningFlow({ mode, studentKey, events, commit, progress }: WorkProps 
   const laterStations = stations.slice(stations.indexOf(station) + 1);
   const following = mode === "pre" ? laterStations[0] :
     laterStations.find(item => !done(item.id)) ?? stations.find(item => item.id !== station.id && !done(item.id));
-  const allDone = stations.every(item => done(item.id));
-  const reviewKey = studentKey + ":pre:review-open";
-  const [preReviewOpen, setPreReviewOpen] = useState(() => mode === "pre" && readDraft<boolean>(reviewKey, false));
-  const showReview = checkpointDone && allDone && (mode === "post" || preReviewOpen || Boolean(stageCompletion));
+  const showReview = tasksDone && (mode === "post" || preReviewOpen || Boolean(stageCompletion));
   const reportCompletion = mode === "pre" ? current.filter(event => event.type === "task_complete").at(-1) : stageCompletion;
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const [unclear, setUnclear] = useState(stageCompletion?.result ?? "");
@@ -286,10 +304,7 @@ function LearningFlow({ mode, studentKey, events, commit, progress }: WorkProps 
           if (following) {
             goToStation(following.id);
           } else {
-            if (mode === "pre") {
-              setPreReviewOpen(true);
-              saveDraft(reviewKey, true);
-            }
+            if (mode === "pre") openPreReview();
             requestAnimationFrame(() => {
               reviewTitle.current?.focus({ preventScroll: true });
               reviewTitle.current?.scrollIntoView({ block: "start" });
@@ -316,7 +331,7 @@ function LearningFlow({ mode, studentKey, events, commit, progress }: WorkProps 
         <p>{results.passed ? `已達 ${passingScore} 分門檻。` : `達 ${passingScore} 分可領證書。回到概念挑戰或各站，修正後分數會更新。`}</p>
       </div>}
       <Review mode={mode} current={current} events={events} completion={stageCompletion} />
-      {(mode === "pre" || certificateReady) && reportCompletion && <div id="u4-finish" tabIndex={-1}>
+      {reportReady && reportCompletion && <div id="u4-finish" tabIndex={-1}>
         <Suspense fallback={<p role="status">正在載入學習成果報告</p>}>
           <LearningReport mode={mode} results={results} completion={reportCompletion}
             beforeGenerate={mode === "pre" && !stageCompletion ? () => commit([{ type: "stage_complete", taskId: "unit", result: unclear || "none",
