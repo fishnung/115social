@@ -1,7 +1,33 @@
-.g6u4 .u4-hero { background: linear-gradient(125deg, #122f3f, #16576a 70%, #1b6a65); }
+.g6u4 {
+  --u4-ink: #153d46;
+  --u4-forest: #15444e;
+  --u4-teal: #17666a;
+  --u4-border: #c5dcd9;
+  background: radial-gradient(ellipse 70% 520px at 90% 580px, #dfede5, transparent), #f8f6ec;
+}
+.g6u4 .u4-topbar { background: linear-gradient(110deg, #123845, #195668 65%, #176361); }
+.g6u4 .u4-hero::after { background: linear-gradient(90deg, #102d39 0%, #102d39f5 22%, #102d39d9 36%, #102d3965 58%, #102d3900 82%); }
+.g6u4 .u4-hero .u4-picture { object-position: center 56%; }
 .g6u4-preview { color: var(--u4-subtle); }
-.g6u4 h2[tabindex], .g6u4 h3[tabindex] { scroll-margin-top: 24px; }
+.g6u4 :is(#civ-missions, #civ-assessment, #civ-pre-finish, #civ-finish, .civ-card-options, .civ-station > header) {
+  scroll-margin-top: var(--u4-scroll-gap);
+}
+.g6u4 .civ-missions { background: #edf4ee; }
 .g6u4 .civ-route { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.g6u4 [data-civic="norms"] { --u4-crop: 59% 73%; --u4-detail: #276472; }
+.g6u4 [data-civic="duties"] { --u4-crop: 8% 70%; --u4-detail: #37654b; }
+.g6u4 [data-civic="government"] { --u4-crop: 47% 48%; --u4-detail: #2d6171; }
+.g6u4 [data-civic="civic"] { --u4-crop: 96% 35%; --u4-detail: #81591e; }
+.g6u4 .u4-route-art { background-size: 205% auto; }
+.g6u4 .civ-banner { background-image: linear-gradient(90deg, #10333cf5, #10333ce8 34%, #10333c80), var(--u4-landscape); }
+.g6u4 .civ-banner :is(h2, h3) { margin: 0; }
+.g6u4 .civ-banner .u4-question { margin-top: 8px; }
+.g6u4 .civ-result .civ-banner { margin-bottom: 12px; padding: 12px 16px; }
+.g6u4 .civ-review .u4-certificate { padding: 0 20px 20px; }
+.g6u4 .civ-review .u4-certificate-art { background-position: center 42%; }
+.g6u4 .u4-footer { background-image: linear-gradient(90deg, #123845fa, #123845d9), var(--u4-landscape); }
+.g6u4 .civ-card-options button[aria-expanded="true"] { background: #d9efea; border-color: #468278; }
+.g6u4 .civ-card-options .u4-highlight { background: #fff3ce; }
 .civ-open { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: 1rem; margin-bottom: 1.4rem; }
 .civ-opening { margin: 0; }
 .civ-opening svg { display: block; width: 100%; height: auto; }
@@ -67,6 +93,7 @@
   .g6u4 .civ-route { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
 @media (max-width: 480px) {
+  .g6u4 .civ-route { grid-template-columns: 1fr; }
   .civ-open { grid-template-columns: 1fr; }
   .civ-venn { padding-inline: 0; }
   .civ-venn .civ-slot { padding-inline: 4px; }
@@ -90,4 +117,3 @@
 .civ-score p { margin: 0; }
 .civ-missed { background: #fff4da; padding: 7px 10px; border-radius: 8px; }
 .civ-missed .u4-text-button { margin: 0; }
-#civ-assessment { scroll-margin-top: 18px; }

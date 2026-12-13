@@ -111,6 +111,7 @@ export function Certificate({ studentKey, completion, mode, summary, scores }: {
   }
 
   return <div className="u4-certificate">
+    <div className="u4-certificate-art" aria-hidden="true" />
     <h3>{title}</h3><p>〈生活中的規範與運作〉</p>
     <p>{studentKey} · {date}</p>
     <label htmlFor={"civ-certificate-name-" + mode}>證書姓名</label>
