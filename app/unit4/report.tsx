@@ -12,7 +12,7 @@ const position = (index: number, ratio: number) => [220 + axes[index][0] * 132 *
 const triangle = (ratios: number[]) => ratios.map((ratio, index) => position(index, ratio).join(",")).join(" ");
 
 function Radar({ results, chartRef }: { results: StationResult[]; chartRef: React.RefObject<SVGSVGElement | null> }) {
-  const ratios = results.map(item => item.correct / item.total);
+  const ratios = results.map(item => item.total ? item.correct / item.total : 0);
   return <svg ref={chartRef} viewBox="0 0 440 257" width="440" height="257" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <g fill="none" stroke="#98b6a8" strokeWidth="1.3">
       {levels.map(level => <polygon key={level} points={triangle([level, level, level])} />)}
@@ -23,6 +23,7 @@ function Radar({ results, chartRef }: { results: StationResult[]; chartRef: Reac
     </g>
     <polygon points={triangle(ratios)} fill="#298775" fillOpacity="0.32" stroke="#126453" strokeWidth="3" />
     {ratios.map((ratio, index) => {
+      if (!results[index].total) return null;
       const [x, y] = position(index, ratio);
       return <circle key={index} cx={x} cy={y} r="5" fill="#126453" />;
     })}
@@ -83,13 +84,14 @@ async function reportImage(chart: SVGSVGElement, name: string, title: string, da
     line("三站學習成果", 115, 550, 36, 670);
     ctx.drawImage(radar, 88, 574, 675, 394);
     line(mode === "pre" ? "課前概念整理" : `課後總分 ${formatScore(results.score)}／100 分`, 840, 465, 43, 644);
-    const note = mode === "pre" ? "各站最近一次整理答對項數" : "計入概念挑戰與三站檢查理解";
+    const note = mode === "pre" ? "雷達圖｜各站概念整理的累計正確率" : "雷達圖｜概念挑戰與檢查理解的累計正確率";
     line(note, 840, 526, 29, 644, "#49625f", 500);
     results.stations.forEach((station, index) => {
       const y = 570 + index * 113;
       fill(index % 2 ? "#f6eed7" : "#e6f1e6", 840, y, 630, 86);
-      line(`第 ${station.number} 站 · ${station.label}`, 864, y + 56, 29, 434);
-      line(`${station.correct}／${station.total}`, 1335, y + 56, 33, 110);
+      line(`第 ${station.number} 站 · ${station.label}`, 864, y + 56, 29, 370);
+      const value = station.total ? `${formatScore(100 * station.correct / station.total)}%（${station.correct}／${station.total}）` : "尚無提交紀錄";
+      line(value, 1250, y + 56, 28, 198);
     });
     line(`完成日期 ${date}　·　${number}`, 114, 1014, 25, 1370, "#49625f");
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => {
@@ -137,9 +139,11 @@ export default function LearningReport({ mode, results, completion, beforeGenera
       <Radar results={results.stations} chartRef={chart} />
       <div>
         <h4>三站學習成果</h4>
-        <p>{mode === "pre" ? "根據各站最近一次的概念整理。" : "根據各站最近一次的概念挑戰與檢查理解。"}</p>
+        <p>{mode === "pre" ? "彙整各站概念整理的首次提交與每次修正。" : "彙整各站概念挑戰與檢查理解的首次提交與每次修正。"} 每站以累計正確次數除以提交次數。</p>
         <ul>{results.stations.map(station => <li key={station.id}>
-          <b>第 {station.number} 站 · {station.label}</b><span>答對 {station.correct}／{station.total}</span>
+          <b>第 {station.number} 站 · {station.label}</b><span>{station.total
+            ? `累計正確 ${station.correct}／${station.total} 次（${formatScore(100 * station.correct / station.total)}%）`
+            : "尚無提交紀錄"}</span>
         </li>)}</ul>
       </div>
     </div>

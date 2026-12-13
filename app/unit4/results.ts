@@ -10,8 +10,14 @@ export function formatScore(score: number) {
 
 export function learningResults(events: LearningEvent[], mode: Mode) {
   const latest = new Map<string, LearningEvent>();
+  const attempts = new Map<string, { correct: number; total: number }>();
   for (const event of events) {
-    if (event.stage === mode && event.type === "answer" && event.itemId) latest.set(event.itemId, event);
+    if (event.stage !== mode || event.type !== "answer" || !event.itemId) continue;
+    latest.set(event.itemId, event);
+    const count = attempts.get(event.itemId) ?? { correct: 0, total: 0 };
+    count.total++;
+    if (event.correct === true) count.correct++;
+    attempts.set(event.itemId, count);
   }
   const correctCount = (items: { id: string }[]) => items.filter(item => latest.get(item.id)?.correct === true).length;
   const stationsResults = stations.map((station, index) => {
@@ -20,7 +26,12 @@ export function learningResults(events: LearningEvent[], mode: Mode) {
     const items = mode === "pre"
       ? [...station.tools, ...(station.id === "coast" ? names : [])]
       : [...challenge.filter(choice => concepts.has(choice.concept)), ...checks];
-    return { id: station.id, label: station.title, number: index + 1, correct: correctCount(items), total: items.length };
+    const counts = items.map(item => attempts.get(item.id));
+    return {
+      id: station.id, label: station.title, number: index + 1,
+      correct: counts.reduce((total, count) => total + (count?.correct ?? 0), 0),
+      total: counts.reduce((total, count) => total + (count?.total ?? 0), 0),
+    };
   });
   const challengeCorrect = correctCount(challenge);
   const checksCorrect = correctCount(stations.flatMap(station => station.checks));

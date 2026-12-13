@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
@@ -27,15 +27,11 @@ export default defineConfig({
       name: "github-pages-route-copies",
       closeBundle() {
         const source = path.join(outputDir, "index.html");
-        for (const route of ["courses", "unit1", "unit2", "unit3", "unit4", "grade6/unit1", "grade6/unit2", "grade6/unit3"]) {
+        for (const route of ["courses", "unit1", "unit2", "unit3", "unit4", "grade6/unit1", "grade6/unit2", "grade6/unit3", "grade6/unit4"]) {
           const routeDir = path.join(outputDir, route);
           mkdirSync(routeDir, { recursive: true });
           copyFileSync(source, path.join(routeDir, "index.html"));
         }
-        const previewDir = path.join(outputDir, "grade6/unit4");
-        mkdirSync(previewDir, { recursive: true });
-        writeFileSync(path.join(previewDir, "index.html"), readFileSync(source, "utf8")
-          .replace("</head>", '<meta name="robots" content="noindex, nofollow">\n  </head>'));
         copyFileSync(source, path.join(outputDir, "404.html"));
       },
     },

@@ -12,6 +12,7 @@ const grade6Units = [
   { href: "/grade6/unit1", number: "01", title: "消費選擇與理財規劃", subtitle: "選擇 × 權益 × 未來計畫", image: "/grade6/unit1-consumer-finance-hero.jpg", alt: "學生在購物選擇與理財目標間進行規畫", lessons: "2 課・8 項任務・15 題測驗" },
   { href: "/grade6/unit2", number: "02", title: "戰後經濟轉型與生活轉變", subtitle: "政策 × 建設 × 科技永續", image: "/grade6/unit2-economic-transformation-hero.png", alt: "臺灣從農業、公共建設、工業發展到科技永續的轉型", lessons: "3 課・12 項任務・15 題測驗" },
   { href: "/grade6/unit3", number: "03", title: "迎向科技發展新挑戰", subtitle: "資訊 × 能源 × 生物科技", image: "/grade6/unit3/technology-challenges-hero.jpg", alt: "學生探究資訊科技、能源轉型與生物科技的效益和風險", lessons: "3 課・12 項任務・15 題測驗" },
+  { href: "/grade6/unit4", number: "04", title: "生活中的規範與運作", subtitle: "規範 × 權利義務 × 公共參與", image: "/grade6/unit4/civic-life.jpg", alt: "學生觀察校門口的行人動線，社區居民一起討論公共議題", lessons: "4 站探索・課前預習・課後挑戰" },
 ];
 
 function UnitCard({unit}:{unit:(typeof grade5Units)[number]}){return <article className="gateway-card"><Image src={unit.image} alt={unit.alt} width={1600} height={900}/><div><span className="unit-number">UNIT {unit.number}</span><h2>{unit.title}</h2><p>{unit.subtitle}</p><small>{unit.lessons}</small><Link href={unit.href}>進入單元 <span aria-hidden="true">→</span></Link></div></article>}

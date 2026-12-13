@@ -61,6 +61,6 @@
     "include": ["單元概念挑戰", "三站檢查理解"],
     "score_policy": "每題等值，以各題最近一次作答計分"
   },
-  "certificate": { "enabled": true, "format": "landscape-png", "requirements": ["課後首次檢核", "三站任務提交", "課後總分達標"], "pre_report": "完成課前三站後可下載 PNG，含三站概念整理雷達圖" },
+  "certificate": { "enabled": true, "format": "landscape-png", "requirements": ["課後首次檢核", "三站任務提交", "課後總分達標"], "pre_report": "完成課前三站後可下載 PNG，含三站概念整理雷達圖", "radar_policy": "各站累計正確次數除以提交次數，包含首次提交及每次修正" },
   "publishing": { "route": "/unit4", "preview_only": false, "course_portal": true }
 }

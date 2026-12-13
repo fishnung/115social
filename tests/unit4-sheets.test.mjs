@@ -50,16 +50,19 @@ test("五年級課後 16 題等值計分，修正後可跨越證書門檻，情�
   const passed = learningResults([...answers, ...other, answer(items[12].id, true)], "post");
   assert.equal(passed.score, 81.25);
   assert.equal(passed.passed, true);
-  assert.deepEqual(passed.stations.map(station => [station.correct, station.total]), [[6, 6], [4, 4], [3, 6]]);
+  assert.deepEqual(passed.stations.map(station => [station.correct, station.total]), [[6, 6], [4, 5], [3, 6]]);
   assert.equal(learningResults(items.map(item => answer(item.id, true)), "post").score, 100);
 });
 
-test("五年級課前雷達圖使用三站整理結果，保留可修正的海岸命名", () => {
+test("五年級課前雷達圖彙整三站整理的首次提交與歷次修正", () => {
   const answers = [...stations.flatMap(station => station.tools), ...names].map(({ id }) =>
     ({ itemId: id, correct: id !== names[0].id, stage: "pre", type: "answer" }));
   assert.deepEqual(learningResults(answers, "pre").stations.map(station => [station.correct, station.total]), [[2, 2], [4, 5], [2, 2]]);
   const correction = { ...answers.find(item => item.itemId === names[0].id), correct: true };
-  assert.equal(learningResults([...answers, correction], "pre").stations[1].correct, 5);
+  const other = [{ ...correction, stage: "post" }, { ...correction, type: "hint" }, { ...correction, itemId: warmups[0].id }];
+  const result = learningResults([...answers, correction, ...other], "pre");
+  assert.deepEqual(result.stations.map(station => [station.correct, station.total]), [[2, 2], [5, 6], [2, 2]]);
+  assert.ok(learningResults([], "pre").stations.every(station => station.total === 0));
 });
 
 function scriptMock(script = code) {
